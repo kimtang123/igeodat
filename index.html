@@ -274,7 +274,9 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 .scrub .tc{font-size:12.5px; color:var(--muted); white-space:nowrap}
 .scrub .tc b{color:var(--ink)}
 .transport{display:flex; gap:6px; justify-content:center}
-.transport .btn{flex:1; max-width:92px; flex-direction:column; gap:1px; font-size:11.5px; display:flex; align-items:center; justify-content:center; min-height:50px; padding:6px 4px}
+.transport .btn{flex:1; max-width:92px; flex-direction:column; gap:1px; font-size:11.5px; display:flex; align-items:center; justify-content:center; min-height:50px; padding:6px 4px;
+  touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+.transport .btn.holding{background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent)}
 .transport .btn .g{font-size:16px; line-height:1}
 .transport .btn.play{max-width:120px; background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent)}
 .ctrl-row{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
@@ -529,28 +531,65 @@ function idbDel(k){ return idb().then(d=>new Promise((res)=>{ const t=d.transact
 /* 영상에서 가로·세로, 길이, 목록용 썸네일을 뽑는다 */
 function probeVideo(file){
   return new Promise(function(res){
-    let done=false, url=null;
-    const finish=o=>{ if(done) return; done=true; try{ if(url) URL.revokeObjectURL(url); }catch(e){} res(o); };
+    let done=false, url=null, el=null, tried=0;
+    function finish(o){
+      if(done) return; done=true;
+      try{ if(el){ el.removeAttribute("src"); el.load && el.load(); el.remove(); } }catch(e){}
+      try{ if(url) URL.revokeObjectURL(url); }catch(e){}
+      res(o);
+    }
     try{ url=URL.createObjectURL(file); }catch(e){ finish({w:16,h:9,d:0,thumb:null}); return; }
-    const el=document.createElement("video");
-    el.preload="metadata"; el.muted=true; el.playsInline=true; el.setAttribute("playsinline","");
-    el.onerror=()=>finish({w:16,h:9,d:0,thumb:null});
+    el=document.createElement("video");
+    /* 사파리는 화면에 붙어 있지 않은 영상의 프레임을 캔버스로 안 넘겨 줄 때가 있다 */
+    el.style.cssText="position:fixed; left:-9999px; top:0; width:2px; height:2px; opacity:0; pointer-events:none";
+    el.preload="auto"; el.muted=true; el.defaultMuted=true; el.playsInline=true;
+    el.setAttribute("playsinline",""); el.setAttribute("webkit-playsinline",""); el.setAttribute("muted","");
+    document.body.appendChild(el);
+    let w=16,h=9,d=0;
+    el.onerror=function(){ finish({w:w,h:h,d:d,thumb:null}); };
     el.onloadedmetadata=function(){
-      const w=el.videoWidth||16, h=el.videoHeight||9, d=isFinite(el.duration)?el.duration:0;
-      el.onseeked=function(){
-        try{
-          const c=document.createElement("canvas");
-          const k=Math.min(1, 320/Math.max(w,h));
-          c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
-          c.getContext("2d").drawImage(el,0,0,c.width,c.height);
-          c.toBlob(function(b){ finish({w:w,h:h,d:d,thumb:b}); }, "image/jpeg", 0.72);
-        }catch(e){ finish({w:w,h:h,d:d,thumb:null}); }
-      };
-      try{ el.currentTime = d ? Math.min(0.6, d/3) : 0; }catch(e){ finish({w:w,h:h,d:d,thumb:null}); }
-      setTimeout(()=>finish({w:w,h:h,d:d,thumb:null}), 4000);
+      w=el.videoWidth||16; h=el.videoHeight||9; d=isFinite(el.duration)?el.duration:0;
     };
+    function grab(){
+      try{
+        const c=document.createElement("canvas");
+        const k=Math.min(1, 320/Math.max(w,h));
+        c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+        const cx=c.getContext("2d");
+        cx.drawImage(el,0,0,c.width,c.height);
+        /* 까맣게만 나오면 한 번 더 — 사파리는 첫 프레임이 아직 안 그려졌을 수 있다 */
+        if(tried===0 && isBlank(cx,c)){
+          tried=1;
+          const pl=el.play();
+          if(pl&&pl.catch) pl.catch(function(){});
+          setTimeout(function(){ try{el.pause()}catch(e){} requestAnimationFrame(grab); }, 350);
+          return;
+        }
+        c.toBlob(function(b){ finish({w:w,h:h,d:d,thumb:b}); }, "image/jpeg", 0.72);
+      }catch(e){ finish({w:w,h:h,d:d,thumb:null}); }
+    }
+    function isBlank(cx,c){
+      try{
+        const px=cx.getImageData(0,0,c.width,c.height).data;
+        let sum=0, n=0;
+        for(let i=0;i<px.length;i+=4*97){ sum+=px[i]+px[i+1]+px[i+2]; n++; }
+        return n>0 && sum/n < 9;
+      }catch(e){ return false; }   /* 다른 출처라 읽을 수 없으면 그냥 쓴다 */
+    }
+    function seekThenGrab(){
+      if(el.readyState<2) return;
+      el.onseeked=function(){ el.onseeked=null; requestAnimationFrame(grab); };
+      const t = d ? Math.min(0.6, d/3) : 0;
+      try{
+        if(Math.abs(el.currentTime-t)<0.01){ requestAnimationFrame(grab); }
+        else el.currentTime=t;
+      }catch(e){ requestAnimationFrame(grab); }
+    }
+    el.onloadeddata=seekThenGrab;
+    el.oncanplay=seekThenGrab;
     el.src=url;
-    setTimeout(()=>finish({w:16,h:9,d:0,thumb:null}), 8000);
+    try{ el.load(); }catch(e){}
+    setTimeout(function(){ finish({w:w,h:h,d:d,thumb:null}); }, 9000);
   });
 }
 
@@ -674,16 +713,47 @@ function seek(t){
   t=Math.max(0, dur?Math.min(dur,t):t);
   cur=t; P.seek(t); paintTime();
 }
-function step(frames){
+function step(frames){ if(!P) return; P.pause(); stepFrom(frames,false); }
+function stepFrom(frames, fromCur){
   if(!P) return;
-  P.pause();
   const v=V(curId); const fps=(v&&v.fps)||30;
-  seek(P.time() + frames/fps);
+  seek((fromCur?cur:P.time()) + frames/fps);
 }
-function nudge(sec){
+function nudge(sec){ if(!P) return; P.pause(); nudgeFrom(sec,false); }
+function nudgeFrom(sec, fromCur){ if(!P) return; seek((fromCur?cur:P.time()) + sec); }
+
+/* ───────── 프레임 버튼 꾹 누르기 ─────────
+   누르는 순간 한 칸 가고, 계속 누르고 있으면 잠깐 뒤부터 점점 빠르게 이어 간다.
+   유튜브는 한 칸마다 플레이어에 되감기를 시키는 셈이라 파일 영상보다 느리게 돌린다.
+   이어 가는 동안에는 우리가 세고 있는 위치(cur)에서 더한다 — 플레이어가 알려 주는
+   시간은 빠른 되감기를 따라오지 못해서 제자리걸음이 되기 때문이다. */
+let hold=null, holdAte=false, holdAteT=null;
+function holdStart(el, kind, amount){
+  holdStop();
   if(!P) return;
   P.pause();
-  seek(P.time() + sec);
+  (kind==="step" ? stepFrom : nudgeFrom)(amount, false);
+  const yt = (P.kind==="yt");
+  el.classList.add("holding");
+  hold={el:el, kind:kind, amount:amount, gap:(yt?200:150), min:(yt?100:45), timer:null};
+  hold.timer=setTimeout(holdTick, 430);
+}
+function holdTick(){
+  if(!hold) return;
+  const before=cur;
+  (hold.kind==="step" ? stepFrom : nudgeFrom)(hold.amount, true);
+  if(Math.abs(cur-before)<1e-6){ holdStop(); return; }   /* 맨 앞이나 맨 끝 */
+  hold.gap=Math.max(hold.min, hold.gap*0.85);
+  hold.timer=setTimeout(holdTick, hold.gap);
+}
+function holdStop(){
+  if(!hold) return;
+  clearTimeout(hold.timer);
+  try{ hold.el.classList.remove("holding"); }catch(e){}
+  hold=null;
+  holdAte=true;                       /* 뒤따라오는 click 한 번은 흘려보낸다 */
+  clearTimeout(holdAteT);
+  holdAteT=setTimeout(function(){ holdAte=false; }, 700);
 }
 function togglePlay(){
   if(!P) return;
@@ -944,6 +1014,7 @@ function paneSpeed(v, blocked){
    +   (drawMode?'<button class="btn sm" data-tool="line" aria-pressed="'+(tool==="line")+'">직선</button><button class="btn sm" data-tool="free" aria-pressed="'+(tool==="free")+'">자유선</button>':"")
    +   (v.lines.length?'<button class="btn sm ghost" id="btnUndo">↩ 되돌리기</button><button class="btn sm ghost" id="btnClrLines">선 지우기</button>':"")
    +   '</div>' : "")
+   + '<div class="kbd" style="margin-top:4px">프레임·0.5초 버튼은 <b>꾹 누르고 있으면</b> 계속 넘어갑니다</div>'
    + '<div class="kbd" style="margin-top:4px">PC 단축키 — <b>Space</b> 재생 · <b>←</b><b>→</b> 프레임 · <b>Shift+←→</b> 0.5초 · <b>A</b><b>B</b> 구간 · <b>L</b> 반복</div>';
 }
 
@@ -1141,17 +1212,38 @@ async function addLocal(file){
   toast("담았어요. 유튜브 영상과 똑같이 쓸 수 있어요.");
   openVideo(v.id);
 }
+let thumbQ=[], thumbBusy=false; const thumbFail={};
+function setThumb(id, blob){
+  try{ thumbURL[id]=URL.createObjectURL(blob); }catch(e){ return; }
+  $$('img[data-thumb="'+id+'"]').forEach(function(i){ i.src=thumbURL[id]; });
+}
 function fillLocalThumbs(){
   $$("img[data-thumb]").forEach(function(img){
     const id=img.dataset.thumb;
+    if(thumbURL[id]){ img.src=thumbURL[id]; return; }
     if(img.dataset.done) return;
-    if(thumbURL[id]){ img.src=thumbURL[id]; img.dataset.done="1"; return; }
     img.dataset.done="1";
     idbGet("thumb:"+id).then(function(b){
-      if(!b) return;
-      try{ thumbURL[id]=URL.createObjectURL(b); img.src=thumbURL[id]; }catch(e){}
+      if(b){ setThumb(id,b); return; }
+      /* 담을 때 캡처가 비었던 영상 — 지금 파일에서 다시 만든다.
+         두 번 해 보고도 안 되면 그 영상은 이번 실행에서 더 시도하지 않는다. */
+      if((thumbFail[id]||0)>=2) return;
+      if(thumbQ.indexOf(id)<0){ thumbQ.push(id); runThumbQ(); }
     }).catch(function(){});
   });
+}
+function runThumbQ(){
+  if(thumbBusy) return;
+  const id=thumbQ.shift(); if(!id) return;
+  thumbBusy=true;
+  idbGet("vid:"+id).then(function(f){
+    if(!f) return null;
+    return probeVideo(f).then(function(m){
+      if(!m || !m.thumb){ thumbFail[id]=(thumbFail[id]||0)+1; return null; }
+      setThumb(id, m.thumb);
+      return idbPut("thumb:"+id, m.thumb);
+    });
+  }).catch(function(){}).then(function(){ thumbBusy=false; runThumbQ(); });
 }
 
 /* ───────── 내 스윙 영상 ───────── */
@@ -1202,8 +1294,8 @@ document.addEventListener("click", function(e){
   }
   if(d.jump!==undefined){ seek(+d.jump); return; }
   if(d.bmdel!==undefined && v){ v.bookmarks=v.bookmarks.filter(b=>String(b.t)!==d.bmdel); save(); renderPane(); renderList(); return; }
-  if(d.step!==undefined){ step(+d.step); return; }
-  if(d.nudge!==undefined){ nudge(+d.nudge); return; }
+  if(d.step!==undefined){ if(holdAte){ holdAte=false; return; } step(+d.step); return; }
+  if(d.nudge!==undefined){ if(holdAte){ holdAte=false; return; } nudge(+d.nudge); return; }
   if(d.rate!==undefined){ setRate(+d.rate); return; }
   if(d.fps!==undefined && v){ v.fps=+d.fps; save(); renderPane(); return; }
   if(d.set && v){
@@ -1365,6 +1457,21 @@ document.addEventListener("keydown", function(e){
   else if(k==="a"||k==="b"){ const b=document.querySelector('[data-set="'+k.toUpperCase()+'"]'); if(b) b.click(); }
   else if(k==="l"){ const b=$("#btnLoop"); if(b) b.click(); }
 });
+/* 꾹 누르기: 손가락/마우스를 떼거나 창을 벗어나면 멈춘다 */
+document.addEventListener("pointerdown", function(e){
+  if(e.button!==undefined && e.button!==0) return;
+  const t=e.target.closest && e.target.closest("[data-step],[data-nudge]");
+  if(!t) return;
+  const d=t.dataset;
+  if(d.step!==undefined) holdStart(t,"step",+d.step);
+  else holdStart(t,"nudge",+d.nudge);
+  if(e.pointerId!=null && t.setPointerCapture){ try{ t.setPointerCapture(e.pointerId); }catch(err){} }
+});
+document.addEventListener("pointerup", holdStop);
+document.addEventListener("pointercancel", holdStop);
+document.addEventListener("contextmenu", function(e){ if(hold) e.preventDefault(); });
+window.addEventListener("blur", holdStop);
+
 window.addEventListener("resize", function(){ if(window.innerWidth>=980) document.body.classList.remove("inplayer"); fitCanvas(); redraw(); });
 
 async function toggleWake(btn){
@@ -1444,7 +1551,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0425";
+const APP_VERSION = "2026-12-10-0453";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

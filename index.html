@@ -352,8 +352,10 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
   <section class="pane-list" aria-label="보관함">
     <div class="card pad catch">
       <div class="sec-h" style="margin-bottom:0"><h2>영상 담기</h2><span class="hint">롱폼 · 숏츠 둘 다</span></div>
-      <input type="text" id="inUrl" placeholder="유튜브 링크 붙여넣기 (youtu.be/… · /shorts/…)" inputmode="url" autocomplete="off">
-      <input type="text" id="inTitle" placeholder="제목 — 예: 백스윙 톱에서 왼팔 펴기">
+      <div class="row">
+        <input type="text" id="inUrl" placeholder="영상링크 붙여넣기" inputmode="url" autocomplete="off" style="flex:1; min-width:0">
+        <button class="btn" id="btnPaste" style="flex:0 0 auto">붙여넣기</button>
+      </div>
       <input type="text" id="inPoint" placeholder="핵심 한 줄 (연습장에서 이것만 보고 치면 됨)">
       <div class="row">
         <select id="inCat" aria-label="카테고리"></select>
@@ -728,6 +730,7 @@ function nudgeFrom(sec, fromCur){ if(!P) return; seek((fromCur?cur:P.time()) + s
    이어 가는 동안에는 우리가 세고 있는 위치(cur)에서 더한다 — 플레이어가 알려 주는
    시간은 빠른 되감기를 따라오지 못해서 제자리걸음이 되기 때문이다. */
 let hold=null, holdAte=false, holdAteT=null;
+let backTo="lib";                    /* ← 가 돌아갈 화면 */
 function holdStart(el, kind, amount){
   holdStop();
   if(!P) return;
@@ -881,7 +884,7 @@ function onboardHTML(){
   return '<div class="card onboard" style="box-shadow:none; margin-top:4px">'
   + '<h3 style="font-size:15px">세 번만 하면 끝</h3>'
   + '<ol>'
-  + '<li><span class="n">1</span><span>유튜브에서 "이거다" 싶은 영상이 나오면 <b>공유 → 링크 복사</b>. 위 칸에 붙여넣고 <b>핵심 한 줄</b>만 적어 두세요. 나중에 찾을 때 이 한 줄이 제목보다 훨씬 쓸모 있습니다.</span></li>'
+  + '<li><span class="n">1</span><span>유튜브에서 "이거다" 싶은 영상이 나오면 <b>공유 → 링크 복사</b>. 앱에서 <b>붙여넣기 → 담기</b>. 제목은 유튜브에서 알아서 가져옵니다. <b>핵심 한 줄</b>만 적어 두면 나중에 찾을 때 제목보다 훨씬 쓸모 있습니다.</span></li>'
   + '<li><span class="n">2</span><span>집에서 영상을 열어 <b>A-B 구간 반복</b>으로 핵심 동작만 잘라 두고, 중요한 순간은 <b>🔖 북마크</b>로 찍어 둡니다.</span></li>'
   + '<li><span class="n">3</span><span>연습장 가기 전에 <b>＋</b>로 오늘 볼 영상 3개만 큐에 담고, 치기 전엔 <b>연습 전 코멘트</b>, 치고 나서는 <b>연습 후 코멘트</b>와 효과 평가를 남기세요.</span></li>'
   + '</ol>'
@@ -933,7 +936,7 @@ function renderPlayer(){
 
    /* 제목 줄 */
    + '<div class="phead">'
-   +   '<button class="btn sm ghost" id="btnBack" style="display:none">←</button>'
+   +   '<button class="btn sm ghost" id="btnBack" style="display:none" title="'+(backTo==="practice"?"오늘 연습으로":"보관함으로")+'" aria-label="'+(backTo==="practice"?"오늘 연습으로 돌아가기":"보관함으로 돌아가기")+'">←</button>'
    +   '<div style="flex:1; min-width:0">'
    +     '<div class="ttl">'+esc(v.title||"제목 없음")+'</div>'
    +     '<div class="sub">'+esc(v.cat||"미분류")+' · '
@@ -1125,6 +1128,8 @@ function go(view){
 }
 function openVideo(id){
   const v=V(id); if(!v) return;
+  /* ← 는 들어온 자리로 돌아간다. 오늘 연습에서 열었으면 오늘 연습으로. */
+  backTo = (document.body.dataset.view==="practice") ? "practice" : "lib";
   if(curId!==id){
     curId=id; flip=false; drawMode=false; ptab="play"; loopOn=(v.loopA!=null&&v.loopB!=null); cur=v.start||0; dur=0;
     v.lastAt=new Date().toISOString(); save();
@@ -1155,6 +1160,41 @@ function askNewCat(cb){
 }
 
 /* ───────── 담기 ───────── */
+/* 클립보드를 링크 칸에 넣는다. 막아 두는 브라우저도 있어서 그때는 길게 눌러 붙여넣게 안내한다. */
+function pasteUrl(){
+  const el=$("#inUrl");
+  if(!navigator.clipboard || !navigator.clipboard.readText){
+    el.focus(); toast("이 브라우저는 붙여넣기 버튼을 막아 둬요. 칸을 길게 눌러 붙여넣어 주세요."); return;
+  }
+  navigator.clipboard.readText().then(function(t){
+    t=(t||"").trim();
+    if(!t){ el.focus(); toast("복사해 둔 내용이 없어요."); return; }
+    el.value=t;
+    if(parseYT(t)) toast("붙여넣었어요. 담기를 누르세요.");
+    else { el.focus(); toast("유튜브 링크로는 안 보이지만 넣어 뒀어요."); }
+  }).catch(function(){
+    el.focus(); toast("붙여넣기가 막혔어요. 칸을 길게 눌러 붙여넣어 주세요.");
+  });
+}
+
+/* 제목은 유튜브에서 받아 온다. 못 받으면 핵심 한 줄이 제목 자리를 대신하고,
+   언제든 메모 칸에서 고칠 수 있다. */
+function fetchYTTitle(id, provisional){
+  const v=V(id); if(!v || v.src==="local" || !v.vid) return;
+  const u="https://www.youtube.com/oembed?format=json&url="
+        + encodeURIComponent("https://www.youtube.com/watch?v="+v.vid);
+  fetch(u).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+    if(!j || !j.title) return;
+    const w=V(id); if(!w || w.title!==provisional) return;   /* 그새 직접 고쳤으면 두 번 건드리지 않는다 */
+    w.title=String(j.title).slice(0,140);
+    save(); renderList();
+    if(curId===id){
+      const h=document.querySelector(".phead .ttl"); if(h) h.textContent=w.title;
+      const te=$("#titleEdit"); if(te) te.value=w.title;
+    }
+  }).catch(function(){});
+}
+
 function addVideo(){
   const p=parseYT($("#inUrl").value);
   if(!p){ toast("유튜브 링크를 알아볼 수 없어요. 공유 → 링크 복사로 받은 주소를 붙여넣어 주세요."); return; }
@@ -1164,16 +1204,17 @@ function addVideo(){
   if(cat==="__new"){ askNewCat(n=>{ $("#inCat").value=n; addVideo(); }); return; }
   const v={
     id:uid(), vid:p.id, kind:p.kind, start:p.start,
-    title:$("#inTitle").value.trim() || ($("#inPoint").value.trim() || "제목 없음"),
+    title: $("#inPoint").value.trim() || "제목 없음",
     point:$("#inPoint").value.trim(), cat:cat||S.cats[0],
     addedAt:new Date().toISOString(), lastAt:new Date().toISOString(),
     fps:30, bookmarks:[], notes:[], lines:[], loopA:null, loopB:null, effect:0, review:null
   };
   S.vids.push(v); save();
-  $("#inUrl").value=""; $("#inTitle").value=""; $("#inPoint").value="";
+  $("#inUrl").value=""; $("#inPoint").value="";
   renderCats(); renderList();
   toast("담았어요.");
   openVideo(v.id);
+  fetchYTTitle(v.id, v.title);
 }
 
 /* ───────── 폰에 있는 영상 담기 ───────── */
@@ -1200,14 +1241,14 @@ async function addLocal(file){
   const base=(file.name||"내 영상").replace(/\.[^.]+$/,"");
   const v={
     id:id, src:"local", vid:null, kind: (meta.h>meta.w ? "short":"long"), start:0,
-    title: ($("#inTitle").value.trim() || base || "내 영상"),
+    title: (base || "내 영상"),
     point: $("#inPoint").value.trim(), cat: cat||S.cats[0],
     size: file.size||0, secs: meta.d||0,
     addedAt:new Date().toISOString(), lastAt:new Date().toISOString(),
     fps:30, bookmarks:[], notes:[], lines:[], loopA:null, loopB:null, effect:0, review:null
   };
   S.vids.push(v); save();
-  $("#inTitle").value=""; $("#inPoint").value="";
+  $("#inPoint").value="";
   renderCats(); renderList();
   toast("담았어요. 유튜브 영상과 똑같이 쓸 수 있어요.");
   openVideo(v.id);
@@ -1338,7 +1379,8 @@ document.addEventListener("click", function(e){
 
   switch(id){
     case "btnAdd": addVideo(); break;
-    case "btnBack": go("lib"); break;
+    case "btnPaste": pasteUrl(); break;
+    case "btnBack": go(backTo||"lib"); break;
     case "btnPlay": togglePlay(); break;
     case "btnLoop":
       if(!v) break;
@@ -1440,7 +1482,7 @@ document.addEventListener("change", function(e){
 });
 function renderPlayerHead(){ const v=V(curId); const h=document.querySelector(".phead .sub"); if(!v||!h) return;
   h.innerHTML=esc(v.cat||"미분류")+" · "+(isLocal(v)?"내 영상":'<a href="'+esc(ytLink(v,cur))+'" target="_blank" rel="noopener" style="color:var(--accent)">유튜브 원본</a>'); }
-$("#inUrl").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#inTitle").focus(); } });
+$("#inUrl").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#inPoint").focus(); } });
 $("#inPoint").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); addVideo(); } });
 document.addEventListener("input", function(e){
   if(e.target.id==="scrub"){ if(P){ cur=+e.target.value; P.seek(cur); paintTime(); } }
@@ -1551,7 +1593,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0453";
+const APP_VERSION = "2026-12-10-0507";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

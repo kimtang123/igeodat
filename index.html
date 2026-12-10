@@ -199,10 +199,10 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .stage{position:relative; background:#000; border-radius:13px 13px 0 0; overflow:hidden}
 .stage .ratio{position:relative; width:100%; aspect-ratio:16/9; background:#000}
 .stage.short .ratio{aspect-ratio:9/16; width:min(100%, 34vh); margin:0 auto}
-.stage .ratio > iframe, .stage .ratio > div, .stage .ratio > video{
+.stage .ratio iframe, .stage .ratio > div, .stage .ratio > video{
   position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#000;
 }
-.flip .ratio > iframe, .flip .ratio > video{transform:scaleX(-1)}
+.flip .ratio iframe, .flip .ratio video{transform:scaleX(-1)}
 canvas.draw{position:absolute; inset:0; width:100%; height:100%; touch-action:none; pointer-events:none; z-index:5}
 canvas.draw.on{pointer-events:auto; cursor:crosshair}
 .blocked{
@@ -452,6 +452,7 @@ function mountYT(){
   host.innerHTML='<div id="ytFrame"></div>';
   dur=0; cur=0; ytPlaying=false;
   yt = new YT.Player("ytFrame",{
+    width:"100%", height:"100%",
     videoId: v.vid,
     playerVars:{controls:0, rel:0, playsinline:1, modestbranding:1, iv_load_policy:3, start:Math.floor(v.start||0), fs:0},
     events:{

@@ -211,7 +211,17 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .stage{position:relative; background:#000; border-radius:13px 13px 0 0; overflow:hidden}
 .stage .ratio{position:relative; width:100%; aspect-ratio:16/9; background:#000}
 .stage.short .ratio{aspect-ratio:9/16; width:min(100%, 34vh); margin:0 auto}
-.stage .ratio iframe, .stage .ratio > div, .stage .ratio > video{
+/* 영상을 보면서 쓰는 기능이 한 화면에 들어오도록, 작은 화면에서는 머리글을 접는다 */
+body.inplayer header.top{display:none}
+body.inplayer .app{padding:0; gap:0}
+body.inplayer .pane-play{height:100vh; height:100dvh}
+body.inplayer #playerHost{height:100%}
+body.inplayer #playerHost > .card{height:100%; display:flex; flex-direction:column; border-radius:0; border-left:0; border-right:0; margin:0}
+body.inplayer .pbody{flex:1; min-height:0}
+body.inplayer .ppane{overflow-y:auto; overscroll-behavior:contain; padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+body.inplayer .pmenu{overflow-y:auto}
+@media (max-width:979px){ .stage.short .ratio{width:min(100%, 27vh)} }
+.stage .ratio iframe, .stage .ratio > div, .stage .ratio video{
   position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#000;
 }
 .flip .ratio iframe, .flip .ratio video{transform:scaleX(-1)}
@@ -227,12 +237,44 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
   padding:11px 16px; border-radius:10px; font-weight:700; min-height:44px; display:inline-flex; align-items:center;
 }
 .ctrl{border-top:1px solid var(--line); padding:12px; display:flex; flex-direction:column; gap:10px}
+.loading{position:absolute; inset:0; display:grid; place-items:center; color:#7b8d99; font-size:13px; background:#0b1014}
+
+/* 제목 줄 */
+.phead{display:flex; align-items:center; gap:9px; padding:9px 12px; border-top:1px solid var(--line)}
+.phead .ttl{font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.phead .sub{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+
+/* 항상 보이는 재생 조작 */
+.pfixed{border-top:1px solid var(--line); padding:9px 12px 11px; display:flex; flex-direction:column; gap:8px}
+
+/* 왼쪽 메뉴 + 내용 */
+.pbody{display:grid; grid-template-columns:58px 1fr; border-top:1px solid var(--line); min-height:210px}
+.pmenu{display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--surface-2)}
+.pmenu button{
+  position:relative; border:0; background:none; color:var(--muted);
+  padding:9px 2px; font-size:10.5px; font-weight:700; line-height:1.15;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  min-height:56px; border-left:3px solid transparent; width:100%;
+}
+.pmenu button[aria-pressed="true"]{background:var(--surface); color:var(--ink); border-left-color:var(--accent)}
+.pmenu .ic{font-size:15px; line-height:1}
+.pmenu .n{
+  position:absolute; top:5px; right:5px; background:var(--accent-fill); color:var(--on-accent);
+  border-radius:999px; font-size:9.5px; min-width:15px; height:15px; display:grid; place-items:center; padding:0 3px;
+}
+.ppane{padding:12px; display:flex; flex-direction:column; gap:9px; min-width:0}
+.ppane > .ctrl-row{margin:0}
+@media (min-width:600px){
+  .pbody{grid-template-columns:84px 1fr}
+  .pmenu button{font-size:11.5px; min-height:60px}
+  .pmenu .ic{font-size:17px}
+}
 .scrub{display:flex; align-items:center; gap:10px}
 .scrub input[type=range]{flex:1; min-height:38px; accent-color:var(--accent); background:none; border:0; padding:0; width:auto}
 .scrub .tc{font-size:12.5px; color:var(--muted); white-space:nowrap}
 .scrub .tc b{color:var(--ink)}
 .transport{display:flex; gap:6px; justify-content:center}
-.transport .btn{flex:1; max-width:92px; flex-direction:column; gap:1px; font-size:12px; display:flex; align-items:center; min-height:52px}
+.transport .btn{flex:1; max-width:92px; flex-direction:column; gap:1px; font-size:11.5px; display:flex; align-items:center; justify-content:center; min-height:50px; padding:6px 4px}
 .transport .btn .g{font-size:16px; line-height:1}
 .transport .btn.play{max-width:120px; background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent)}
 .ctrl-row{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
@@ -315,6 +357,10 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
         <select id="inCat" aria-label="카테고리"></select>
         <button class="btn primary" id="btnAdd">담기</button>
       </div>
+      <div class="row">
+        <label class="btn" for="localFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">📹 폰에 있는 영상 담기</label>
+        <input type="file" id="localFile" accept="video/*" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
+      </div>
     </div>
 
     <div class="card pad" style="margin-top:14px">
@@ -349,6 +395,10 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 
   <!-- ░░ 백업 ░░ -->
   <section class="pane-backup" hidden aria-label="백업">
+    <div class="card pad" style="margin-bottom:14px">
+      <div class="sec-h"><h2>담아 둔 폰 영상</h2><span class="hint">기기 안에만 저장됩니다</span></div>
+      <div id="storeBody" style="display:flex; flex-direction:column; gap:8px"></div>
+    </div>
     <div class="card pad" style="margin-bottom:14px">
       <div class="sec-h"><h2>버전</h2><span class="hint">안 바뀌는 것 같을 때</span></div>
       <div id="verBody" style="display:flex; flex-direction:column; gap:10px; align-items:flex-start"></div>
@@ -394,6 +444,7 @@ function load(){
     v.notes=Array.isArray(v.notes)?v.notes:[];
     v.lines=Array.isArray(v.lines)?v.lines:[];
     if(typeof v.fps!=="number") v.fps=30;
+    if(!v.src) v.src = "yt";
     if(typeof v.effect!=="number") v.effect=0;
   });
   return s;
@@ -445,29 +496,94 @@ const EFFECT=[{k:0,g:"",t:"미평가"},{k:1,g:"👎",t:"안 맞음"},{k:2,g:"�
 /* ───────── 상태 ───────── */
 let curId=null;           // 보고 있는 영상
 let filtCat="__all";      // 카테고리 필터
-let yt=null, ytReady=false, ytFailed=false, ytPlaying=false;
-let dur=0, cur=0, loopOn=false, tickT=null;
+let ytReady=false, ytFailed=false;
+let dur=0, cur=0, loopOn=false, tickT=null, playing=false;
 let drawMode=false, flip=false, rate=1;
 let notePhase="before";
+let ptab="play";          // 플레이어 왼쪽 메뉴에서 보고 있는 칸
 let wakeSentinel=null;
 const V = id => S.vids.find(v=>v.id===id) || null;
+const isLocal = v => !!(v && v.src==="local");
+function blockedNow(){ const v=V(curId); return !!(v && !isLocal(v) && ytFailed); }
+
+/* ───────── 폰 영상 저장소 (IndexedDB) ─────────
+   영상 파일 자체는 localStorage 에 넣을 수 없다. IndexedDB 에 통째로 담아 두고
+   재생할 때만 꺼내 쓴다. 기기 안에만 있고 어디로도 올라가지 않는다. */
+const IDB_NAME="igeodat", IDB_STORE="blobs";
+let idbP=null;
+function idb(){
+  if(idbP) return idbP;
+  idbP = new Promise(function(res,rej){
+    if(!window.indexedDB){ rej(new Error("no-idb")); return; }
+    const rq=indexedDB.open(IDB_NAME,1);
+    rq.onupgradeneeded=function(){ const d=rq.result; if(!d.objectStoreNames.contains(IDB_STORE)) d.createObjectStore(IDB_STORE); };
+    rq.onsuccess=function(){ res(rq.result); };
+    rq.onerror=function(){ rej(rq.error); };
+  });
+  return idbP;
+}
+function idbPut(k,val){ return idb().then(d=>new Promise((res,rej)=>{ const t=d.transaction(IDB_STORE,"readwrite"); t.objectStore(IDB_STORE).put(val,k); t.oncomplete=()=>res(true); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error||new Error("abort")); })); }
+function idbGet(k){ return idb().then(d=>new Promise((res,rej)=>{ const t=d.transaction(IDB_STORE,"readonly"); const r=t.objectStore(IDB_STORE).get(k); r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error); })); }
+function idbDel(k){ return idb().then(d=>new Promise((res)=>{ const t=d.transaction(IDB_STORE,"readwrite"); t.objectStore(IDB_STORE).delete(k); t.oncomplete=()=>res(true); t.onerror=()=>res(false); })).catch(()=>false); }
+
+/* 영상에서 가로·세로, 길이, 목록용 썸네일을 뽑는다 */
+function probeVideo(file){
+  return new Promise(function(res){
+    let done=false, url=null;
+    const finish=o=>{ if(done) return; done=true; try{ if(url) URL.revokeObjectURL(url); }catch(e){} res(o); };
+    try{ url=URL.createObjectURL(file); }catch(e){ finish({w:16,h:9,d:0,thumb:null}); return; }
+    const el=document.createElement("video");
+    el.preload="metadata"; el.muted=true; el.playsInline=true; el.setAttribute("playsinline","");
+    el.onerror=()=>finish({w:16,h:9,d:0,thumb:null});
+    el.onloadedmetadata=function(){
+      const w=el.videoWidth||16, h=el.videoHeight||9, d=isFinite(el.duration)?el.duration:0;
+      el.onseeked=function(){
+        try{
+          const c=document.createElement("canvas");
+          const k=Math.min(1, 320/Math.max(w,h));
+          c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+          c.getContext("2d").drawImage(el,0,0,c.width,c.height);
+          c.toBlob(function(b){ finish({w:w,h:h,d:d,thumb:b}); }, "image/jpeg", 0.72);
+        }catch(e){ finish({w:w,h:h,d:d,thumb:null}); }
+      };
+      try{ el.currentTime = d ? Math.min(0.6, d/3) : 0; }catch(e){ finish({w:w,h:h,d:d,thumb:null}); }
+      setTimeout(()=>finish({w:w,h:h,d:d,thumb:null}), 4000);
+    };
+    el.src=url;
+    setTimeout(()=>finish({w:16,h:9,d:0,thumb:null}), 8000);
+  });
+}
 
 /* ───────── 유튜브 API ───────── */
-window.onYouTubeIframeAPIReady = function(){ ytReady=true; if(curId) renderPlayer(); };
+window.onYouTubeIframeAPIReady = function(){ ytReady=true; if(curId && !isLocal(V(curId))) renderPlayer(); };
 (function(){
   const s=document.createElement("script");
   s.src="https://www.youtube.com/iframe_api";
-  s.onerror=function(){ ytFailed=true; renderPlayer(); };
+  s.onerror=function(){ ytFailed=true; if(curId) renderPlayer(); };
   document.head.appendChild(s);
-  setTimeout(function(){ if(!ytReady){ ytFailed=true; renderPlayer(); } }, 5000);
+  setTimeout(function(){ if(!ytReady){ ytFailed=true; if(curId) renderPlayer(); } }, 5000);
 })();
 
-function mountYT(){
-  const host=$("#ytHost"); const v=V(curId);
-  if(!host || !v || !window.YT || !YT.Player) return;
-  if(yt){ try{ yt.destroy(); }catch(e){} yt=null; }
+/* ───────── 재생기 ─────────
+   유튜브든 폰에 있는 영상이든 아래 P 하나로 똑같이 다룬다.
+   그래야 프레임 이동·구간 반복·선 긋기가 양쪽에서 같은 코드로 돈다. */
+let P=null;
+function unmount(){
+  stopTick();
+  if(P && P.destroy){ try{ P.destroy(); }catch(e){} }
+  P=null; playing=false; dur=0;
+}
+function mountPlayer(){
+  const v=V(curId); if(!v) return;
+  unmount();
+  cur = v.start||0;
+  if(isLocal(v)) mountFile(v); else mountYT(v);
+}
+function mountYT(v){
+  const host=$("#ytHost");
+  if(!host || !window.YT || !YT.Player) return;
   host.innerHTML='<div id="ytFrame"></div>';
-  dur=0; cur=0; ytPlaying=false;
+  let yt=null;
   yt = new YT.Player("ytFrame",{
     width:"100%", height:"100%",
     videoId: v.vid,
@@ -475,22 +591,70 @@ function mountYT(){
     events:{
       onReady:function(){ dur=yt.getDuration()||0; try{yt.setPlaybackRate(rate);}catch(e){} startTick(); paintTime(); },
       onStateChange:function(e){
-        ytPlaying = (e.data===1);
-        const b=$("#btnPlay"); if(b){ b.querySelector(".g").textContent = ytPlaying?"❚❚":"▶"; b.querySelector(".x").textContent = ytPlaying?"멈춤":"재생"; }
+        playing=(e.data===1); paintPlay();
         if(e.data===1){ dur=yt.getDuration()||dur; startTick(); }
       },
       onError:function(){ toast("이 영상은 외부 재생이 막혀 있어요. ‘유튜브에서 열기’를 눌러 주세요."); }
     }
   });
+  P={ kind:"yt",
+      play:()=>{try{yt.playVideo()}catch(e){}}, pause:()=>{try{yt.pauseVideo()}catch(e){}},
+      seek:t=>{try{yt.seekTo(t,true)}catch(e){}},
+      time:()=>{try{return yt.getCurrentTime()||0}catch(e){return cur}},
+      duration:()=>{try{return yt.getDuration()||0}catch(e){return dur}},
+      setRate:r=>{try{yt.setPlaybackRate(r)}catch(e){}},
+      destroy:()=>{try{yt.destroy()}catch(e){}} };
+}
+function mountFile(v){
+  const host=$("#ytHost"); if(!host) return;
+  host.innerHTML='<div class="loading">영상을 여는 중…</div>';
+  idbGet("vid:"+v.id).then(function(blob){
+    if(V(curId)!==v) return;
+    if(!blob){
+      host.innerHTML='<div class="blocked"><strong style="font-size:14px">영상 파일을 찾을 수 없어요</strong>'
+        +'<p>기기에서 지워졌거나 저장 공간이 정리된 것 같습니다. 이 항목을 지우고 다시 불러오세요.</p></div>';
+      return;
+    }
+    let url=null;
+    try{ url=URL.createObjectURL(blob); }catch(e){ host.innerHTML='<div class="blocked"><p>영상을 열 수 없어요.</p></div>'; return; }
+    host.innerHTML='<video id="locVid" playsinline webkit-playsinline preload="auto"></video>';
+    const el=$("#locVid"); if(!el){ try{URL.revokeObjectURL(url)}catch(e){} return; }
+    el.src=url;
+    el.addEventListener("loadedmetadata", function(){
+      dur = isFinite(el.duration)?el.duration:0;
+      try{ el.playbackRate=rate; }catch(e){}
+      if(v.start) { try{ el.currentTime=v.start; }catch(e){} }
+      paintTime();
+    });
+    el.addEventListener("play", function(){ playing=true; paintPlay(); startTick(); });
+    el.addEventListener("pause", function(){ playing=false; paintPlay(); });
+    el.addEventListener("ended", function(){ playing=false; paintPlay(); });
+    el.addEventListener("timeupdate", function(){ cur=el.currentTime||0; paintTime(); });
+    el.addEventListener("error", function(){
+      host.innerHTML='<div class="blocked"><strong style="font-size:14px">이 영상은 재생할 수 없어요</strong>'
+        +'<p>브라우저가 지원하지 않는 형식입니다. 아이폰에서 찍은 영상이라면 설정 → 카메라 → 포맷에서 ‘높은 호환성’으로 찍은 파일이 잘 열립니다.</p></div>';
+    });
+    P={ kind:"file", el:el,
+        play:()=>{ const q=el.play(); if(q&&q.catch) q.catch(()=>{}); }, pause:()=>el.pause(),
+        seek:t=>{ try{ el.currentTime=t; }catch(e){} },
+        time:()=>el.currentTime||0,
+        duration:()=>isFinite(el.duration)?el.duration:0,
+        setRate:r=>{ try{ el.playbackRate=r; }catch(e){} },
+        destroy:()=>{ try{el.pause()}catch(e){}; try{el.removeAttribute("src"); el.load();}catch(e){}; try{URL.revokeObjectURL(url)}catch(e){} } };
+    startTick(); paintTime();
+  }).catch(function(){
+    host.innerHTML='<div class="blocked"><p>저장된 영상을 읽지 못했어요.</p></div>';
+  });
 }
 function startTick(){ if(tickT) return; tickT=setInterval(onTick,100); }
 function stopTick(){ if(tickT){ clearInterval(tickT); tickT=null; } }
 function onTick(){
-  if(!yt || !yt.getCurrentTime) return;
-  cur = yt.getCurrentTime()||0;
+  if(!P) return;
+  cur = P.time();
+  if(!dur) dur = P.duration();
   const v=V(curId);
   if(loopOn && v && v.loopA!=null && v.loopB!=null && v.loopB>v.loopA){
-    if(cur>=v.loopB-0.03 || cur<v.loopA-0.4){ yt.seekTo(v.loopA,true); cur=v.loopA; }
+    if(cur>=v.loopB-0.03 || cur<v.loopA-0.4){ P.seek(v.loopA); cur=v.loopA; }
   }
   paintTime();
 }
@@ -499,29 +663,35 @@ function paintTime(){
   if(r && dur>0){ r.max=String(dur.toFixed(2)); r.value=String(cur.toFixed(2)); }
   if(tc) tc.innerHTML="<b>"+esc(clock2(cur))+"</b> / "+esc(dur?clock(dur):"–:–");
 }
+function paintPlay(){
+  const b=$("#btnPlay"); if(!b) return;
+  const g=b.querySelector(".g"), x=b.querySelector(".x");
+  if(g) g.textContent = playing?"❚❚":"▶";
+  if(x) x.textContent = playing?"멈춤":"재생";
+}
 function seek(t){
-  const v=V(curId); if(!v) return;
+  if(!P) return;
   t=Math.max(0, dur?Math.min(dur,t):t);
-  cur=t;
-  if(yt && yt.seekTo){ yt.seekTo(t,true); }
-  paintTime();
+  cur=t; P.seek(t); paintTime();
 }
 function step(frames){
-  if(yt && yt.pauseVideo) yt.pauseVideo();
+  if(!P) return;
+  P.pause();
   const v=V(curId); const fps=(v&&v.fps)||30;
-  seek((yt&&yt.getCurrentTime?yt.getCurrentTime():cur) + frames/fps);
+  seek(P.time() + frames/fps);
 }
 function nudge(sec){
-  if(yt && yt.pauseVideo) yt.pauseVideo();
-  seek((yt&&yt.getCurrentTime?yt.getCurrentTime():cur) + sec);
+  if(!P) return;
+  P.pause();
+  seek(P.time() + sec);
 }
 function togglePlay(){
-  if(!yt || !yt.playVideo) return;
-  if(ytPlaying) yt.pauseVideo(); else yt.playVideo();
+  if(!P) return;
+  if(playing) P.pause(); else P.play();
 }
 function setRate(r){
   rate=r;
-  if(yt && yt.setPlaybackRate) try{ yt.setPlaybackRate(r); }catch(e){}
+  if(P) P.setRate(r);
   $$("#rateRow .btn").forEach(b=>b.setAttribute("aria-pressed", String(+b.dataset.rate===r)));
 }
 
@@ -593,7 +763,7 @@ function isDue(v){ return v.review && new Date(v.review) <= new Date(); }
 function matches(v,q){
   if(!q) return true;
   q=q.toLowerCase();
-  return [v.title,v.point,v.cat].concat(v.notes.map(n=>n.text)).join(" ").toLowerCase().indexOf(q)>=0;
+  return [v.title,v.point,v.cat,(v.src==="local"?"내영상 내 영상 폰":"유튜브")].concat(v.notes.map(n=>n.text)).join(" ").toLowerCase().indexOf(q)>=0;
 }
 function renderList(){
   const q=$("#inSearch").value.trim();
@@ -613,9 +783,11 @@ function renderList(){
     return '<div style="display:flex; gap:8px; align-items:stretch">'
       + '<button class="vcard" data-open="'+esc(v.id)+'" aria-current="'+(curId===v.id)+'">'
       +   '<span class="thumb '+(v.kind==="short"?"short":"")+'">'
-      +     '<img src="https://i.ytimg.com/vi/'+esc(v.vid)+'/mqdefault.jpg" alt="" loading="lazy" onerror="this.style.display=&quot;none&quot;">'
-      +     '<span class="ph">'+(v.kind==="short"?"숏츠":"영상")+'<br>'+esc(v.vid)+'</span>'
-      +     '<span class="kind">'+(v.kind==="short"?"SHORTS":"LONG")+'</span>'
+      +     (isLocal(v)
+            ? '<img data-thumb="'+esc(v.id)+'" alt="" onerror="this.style.display=&quot;none&quot;">'
+            : '<img src="https://i.ytimg.com/vi/'+esc(v.vid)+'/mqdefault.jpg" alt="" loading="lazy" onerror="this.style.display=&quot;none&quot;">')
+      +     '<span class="ph">'+(isLocal(v)?"내 영상":(v.kind==="short"?"숏츠":"영상"))+(isLocal(v)?"":'<br>'+esc(v.vid))+'</span>'
+      +     '<span class="kind">'+(isLocal(v)?"내 영상":(v.kind==="short"?"SHORTS":"LONG"))+'</span>'
       +   '</span>'
       +   '<span>'
       +     '<span class="t">'+esc(v.title||"제목 없음")+'</span>'
@@ -633,6 +805,7 @@ function renderList(){
       + '<button class="btn icon" data-q="'+esc(v.id)+'" aria-pressed="'+inQ+'" title="오늘 연습 큐에 담기" style="align-self:center">'+(inQ?"✓":"＋")+'</button>'
       + '</div>';
   }).join("");
+  fillLocalThumbs();
 }
 function onboardHTML(){
   return '<div class="card onboard" style="box-shadow:none; margin-top:4px">'
@@ -651,22 +824,31 @@ function onboardHTML(){
   + '</div></div>';
 }
 
-/* ───────── 렌더: 플레이어 ───────── */
+/* ───────── 렌더: 플레이어 ─────────
+   영상과 "항상 필요한" 재생 조작(위치·재생·프레임)은 늘 보이게 두고,
+   나머지는 왼쪽 메뉴로 나눠 한 화면에 들어가게 한다. */
+const PTABS=[
+  {k:"play", ic:"⚡", t:"속도·구간"},
+  {k:"bm",   ic:"🔖", t:"북마크"},
+  {k:"note", ic:"💬", t:"코멘트"},
+  {k:"info", ic:"✎",  t:"메모"},
+  {k:"my",   ic:"⇄", t:"비교"}
+];
 function renderPlayer(){
   const host=$("#playerHost"); const v=V(curId);
   if(!v){
+    unmount();
     host.innerHTML='<div class="card pad">'
       + '<div class="sec-h"><h2>영상을 고르면 여기서 열립니다</h2></div>'
       + '<ul style="margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:11px; font-size:13.5px; color:var(--muted)">'
       + '<li><b style="color:var(--ink)">느린 배속 · 프레임 이동</b><br>0.25배속으로 늦추고, ◀▶ 로 한 프레임씩 끊어 봅니다. 백스윙 톱이나 임팩트처럼 한순간이 중요한 동작을 멈춰 세워 볼 때 씁니다.</li>'
       + '<li><b style="color:var(--ink)">A-B 구간 반복</b><br>핵심 6초만 잘라서 계속 돌립니다. 레슨 영상은 앞뒤 설명이 길어서, 연습장에서는 이 구간만 보는 게 빠릅니다.</li>'
       + '<li><b style="color:var(--ink)">좌우 반전 · 선 그리기</b><br>프로가 반대쪽에서 찍혔을 때 뒤집어 보고, 영상 위에 스윙 플레인 선을 그어 둡니다.</li>'
-      + '<li><b style="color:var(--ink)">연습 전 · 후 코멘트</b><br>치기 전에 뭘 해볼지, 치고 나서 어땠는지를 영상에 붙여 둡니다. 다음에 열면 지난번 결론부터 보입니다.</li>'
+      + '<li><b style="color:var(--ink)">폰에 있는 영상도 그대로</b><br>직접 찍은 스윙을 불러오면 유튜브 영상과 똑같이 다룰 수 있습니다. 내 영상은 진짜 프레임 단위로 움직입니다.</li>'
       + '</ul></div>';
     return;
   }
-  const blocked = ytFailed;
-  const ef=EFFECT[v.effect]||EFFECT[0];
+  const blocked = blockedNow();
   host.innerHTML =
    '<div class="card" style="overflow:hidden">'
    + '<div class="stage '+(v.kind==="short"?"short":"")+(flip?" flip":"")+'" id="stage">'
@@ -678,118 +860,158 @@ function renderPlayer(){
    +        '<a href="'+esc(ytLink(v, v.bookmarks.length?v.bookmarks[0].t:v.start))+'" target="_blank" rel="noopener">유튜브에서 열기</a></div>' : "")
    +   '</div>'
    + '</div>'
-   + '<div class="ctrl">'
-   +   '<div style="display:flex; gap:8px; align-items:flex-start">'
-   +     '<button class="btn sm ghost" id="btnBack" style="display:none">← 목록</button>'
-   +     '<div style="flex:1; min-width:0">'
-   +       '<h2 style="font-size:15.5px">'+esc(v.title||"제목 없음")+'</h2>'
-   +       '<div style="font-size:12.5px; color:var(--muted)">'+esc(v.cat||"미분류")+' · '+(v.kind==="short"?"숏츠":"롱폼")+' · <a href="'+esc(ytLink(v,cur))+'" target="_blank" rel="noopener" style="color:var(--accent)">유튜브 원본</a></div>'
+
+   /* 제목 줄 */
+   + '<div class="phead">'
+   +   '<button class="btn sm ghost" id="btnBack" style="display:none">←</button>'
+   +   '<div style="flex:1; min-width:0">'
+   +     '<div class="ttl">'+esc(v.title||"제목 없음")+'</div>'
+   +     '<div class="sub">'+esc(v.cat||"미분류")+' · '
+   +       (isLocal(v) ? '내 영상' : '<a href="'+esc(ytLink(v,cur))+'" target="_blank" rel="noopener" style="color:var(--accent)">유튜브 원본</a>')
    +     '</div>'
-   +     '<button class="btn icon sm" id="btnDel" title="삭제">🗑</button>'
    +   '</div>'
-   + (blocked ? "" :
-       '<div class="scrub"><input type="range" id="scrub" min="0" max="100" step="0.01" value="0" aria-label="재생 위치"><span class="tc mono" id="tcNow"><b>0:00.00</b> / –:–</span></div>'
+   +   '<button class="btn icon sm" id="btnDel" title="삭제">🗑</button>'
+   + '</div>'
+
+   /* 항상 보이는 재생 조작 */
+   + (blocked ? '' :
+       '<div class="pfixed">'
+     + '<div class="scrub"><input type="range" id="scrub" min="0" max="100" step="0.01" value="0" aria-label="재생 위치"><span class="tc mono" id="tcNow"><b>0:00.00</b> / –:–</span></div>'
      + '<div class="transport">'
      +   '<button class="btn" data-nudge="-0.5"><span class="g">⏪</span><span class="x">0.5초</span></button>'
      +   '<button class="btn" data-step="-1"><span class="g">◀</span><span class="x">프레임</span></button>'
      +   '<button class="btn play" id="btnPlay"><span class="g">▶</span><span class="x">재생</span></button>'
      +   '<button class="btn" data-step="1"><span class="g">▶</span><span class="x">프레임</span></button>'
      +   '<button class="btn" data-nudge="0.5"><span class="g">⏩</span><span class="x">0.5초</span></button>'
-     + '</div>'
-     + '<div class="ctrl-row" id="rateRow"><span class="lbl">배속</span>'
-     +   [0.25,0.5,1].map(r=>'<button class="btn sm" data-rate="'+r+'" aria-pressed="'+(rate===r)+'">'+r+'x</button>').join("")
-     +   '<span class="lbl" style="margin-left:6px">프레임</span>'
-     +   [24,30,60].map(f=>'<button class="btn sm" data-fps="'+f+'" aria-pressed="'+(v.fps===f)+'">'+f+'fps</button>').join("")
-     + '</div>'
-     + '<div class="ab">'
-     +   '<span class="lbl">구간 반복</span>'
-     +   '<button class="btn sm" data-set="A">A 지금</button>'
-     +   '<button class="btn sm" data-set="B">B 지금</button>'
-     +   '<button class="btn sm" id="btnLoop" aria-pressed="'+loopOn+'">반복 '+(loopOn?"켜짐":"꺼짐")+'</button>'
-     +   '<span class="val mono">'+(v.loopA!=null?clock2(v.loopA):"A –")+' → '+(v.loopB!=null?clock2(v.loopB):"B –")+'</span>'
-     +   (v.loopA!=null||v.loopB!=null?'<button class="btn sm ghost" id="btnABclr">지우기</button>':"")
-     + '</div>'
-     + '<div class="ctrl-row">'
-     +   '<button class="btn sm" id="btnBm">🔖 이 지점 북마크</button>'
-     +   '<button class="btn sm" id="btnFlip" aria-pressed="'+flip+'">↔ 좌우 반전</button>'
-     +   '<button class="btn sm" id="btnDraw" aria-pressed="'+drawMode+'">✎ 선 그리기</button>'
-     +   (drawMode?'<button class="btn sm" data-tool="line" aria-pressed="'+(tool==="line")+'">직선</button><button class="btn sm" data-tool="free" aria-pressed="'+(tool==="free")+'">자유선</button>':"")
-     +   (v.lines.length?'<button class="btn sm ghost" id="btnUndo">↩ 되돌리기</button><button class="btn sm ghost" id="btnClrLines">선 지우기</button>':"")
-     + '</div>'
-     + '<div class="kbd">PC 단축키 — <b>Space</b> 재생 · <b>←</b><b>→</b> 프레임 · <b>Shift+←→</b> 0.5초 · <b>A</b><b>B</b> 구간 · <b>L</b> 반복</div>'
-     )
-   + '</div>'
+     + '</div></div>')
 
-   /* 북마크 */
-   + '<div class="ctrl" style="gap:8px">'
-   +   '<div class="sec-h" style="margin:0"><h2>북마크</h2>'
-   +     (blocked?'<span class="hint">분:초로 직접 추가</span>':'<span class="hint">누르면 그 지점으로 점프</span>')+'</div>'
-   +   (v.bookmarks.length
-       ? '<div class="bms">'+v.bookmarks.slice().sort((a,b)=>a.t-b.t).map(b=>{
-           const face='<span class="mono">'+esc(clock(b.t))+'</span> '+esc(b.label||"지점");
-           const hit = blocked
-             ? '<a class="bmgo" href="'+esc(ytLink(v,b.t))+'" target="_blank" rel="noopener">'+face+'</a>'
-             : '<button data-jump="'+b.t+'">'+face+'</button>';
-           return '<span class="bm">'+hit+'<button class="x" data-bmdel="'+b.t+'" aria-label="북마크 삭제">✕</button></span>';
-         }).join("")+'</div>'
-       : '<div style="font-size:13px;color:var(--muted)">아직 없어요. 중요한 순간마다 찍어 두면 연습장에서 바로 그 장면으로 갑니다.</div>')
-   +   (blocked?'<div class="ctrl-row"><input type="text" id="bmTime" placeholder="0:08" style="max-width:90px" class="mono"><input type="text" id="bmLabel" placeholder="지점 이름 — 예: 임팩트"><button class="btn sm" id="btnBmManual">추가</button></div>':"")
-   + '</div>'
-
-   /* 핵심 한 줄 · 효과 · 복습 */
-   + '<div class="ctrl" style="gap:10px">'
-   +   '<div><div class="lbl" style="margin-bottom:5px">핵심 한 줄</div>'
-   +   '<input type="text" id="pointEdit" value="'+esc(v.point||"")+'" placeholder="연습장에서 이것만 보고 치면 됨"></div>'
-   +   '<div><div class="lbl" style="margin-bottom:5px">해보니 어땠나</div>'
-   +   '<div class="seg">'+EFFECT.slice(1).map(e=>'<button data-eff="'+e.k+'" aria-pressed="'+(v.effect===e.k)+'">'+e.g+" "+e.t+'</button>').join("")+'</div></div>'
-   +   '<div class="ctrl-row"><span class="lbl">다시 보기</span>'
-   +     [7,14,30].map(d=>'<button class="btn sm" data-rev="'+d+'">'+d+'일 뒤</button>').join("")
-   +     (v.review?'<span style="font-size:12px;color:var(--muted)">'+esc(new Date(v.review).toLocaleDateString("ko-KR"))+' 예정</span><button class="btn sm ghost" data-rev="0">해제</button>':"")
+   /* 왼쪽 메뉴 + 내용 */
+   + '<div class="pbody">'
+   +   '<div class="pmenu" role="tablist" aria-label="플레이어 기능">'
+   +     PTABS.map(t=>'<button data-ptab="'+t.k+'" role="tab" aria-pressed="'+(ptab===t.k)+'"><span class="ic">'+t.ic+'</span>'+esc(t.t)+(t.k==="bm"&&v.bookmarks.length?'<span class="n">'+v.bookmarks.length+'</span>':"")+(t.k==="note"&&v.notes.length?'<span class="n">'+v.notes.length+'</span>':"")+'</button>').join("")
    +   '</div>'
-   + '</div>'
-
-   /* 코멘트 */
-   + '<div class="ctrl" style="gap:9px">'
-   +   '<div class="sec-h" style="margin:0"><h2>코멘트</h2><span class="hint">연습 전 의도 · 연습 후 결과</span></div>'
-   +   '<div class="seg" id="phaseSeg">'
-   +     '<button data-phase="before" aria-pressed="'+(notePhase==="before")+'">연습 전</button>'
-   +     '<button data-phase="after" aria-pressed="'+(notePhase==="after")+'">연습 후</button>'
-   +   '</div>'
-   +   '<textarea id="noteText" placeholder="'+(notePhase==="before"?"오늘 이 영상에서 뭘 따라해 볼지":"해보니 어땠는지 — 공이 어떻게 날아갔는지까지")+'"></textarea>'
-   +   '<div class="ctrl-row"><button class="btn primary sm" id="btnNote">코멘트 남기기</button>'
-   +   (blocked?"":'<span class="kbd">지금 보고 있는 지점이 함께 기록됩니다</span>')+'</div>'
-   +   (v.notes.length?'<div class="notes">'+v.notes.slice().reverse().map(n=>
-         '<div class="note"><span class="ph-b '+(n.phase==="after"?"after":"before")+'">'+(n.phase==="after"?"후":"전")+'</span>'
-       + '<span class="tx">'+esc(n.text)+'<span class="at">'+esc(dayLabel(n.at))+(n.t?' · '+esc(clock(n.t))+' 지점':"")+'</span></span>'
-       + '<button class="x" data-ndel="'+esc(n.id)+'" aria-label="코멘트 삭제">✕</button></div>').join("")+'</div>':"")
-   + '</div>'
-
-   /* 내 스윙 비교 */
-   + '<details class="swing"><summary>내 스윙과 나란히 보기</summary><div class="body">'
-   +   '<p style="font-size:12.5px; color:var(--muted); margin:0 0 9px">휴대폰으로 찍은 내 스윙 영상을 골라 두면 레슨 영상과 같은 화면에서 비교할 수 있어요. 내 영상은 진짜 프레임 단위로 움직입니다. (파일은 저장되지 않고 이 화면에서만 열립니다.)</p>'
-   +   '<input type="file" id="myFile" accept="video/*" class="btn" style="padding:9px">'
-   +   '<div class="stage" id="myStage" style="border-radius:11px; margin-top:10px; display:none"><div class="ratio"><video id="myVid" playsinline></video></div></div>'
-   +   '<div id="myCtrl" style="display:none; margin-top:9px">'
-   +     '<div class="transport">'
-   +       '<button class="btn" data-my="-1"><span class="g">◀</span><span class="x">프레임</span></button>'
-   +       '<button class="btn play" data-my="play"><span class="g">▶</span><span class="x">재생</span></button>'
-   +       '<button class="btn" data-my="1"><span class="g">▶</span><span class="x">프레임</span></button>'
-   +     '</div>'
-   +     '<div class="ctrl-row" style="margin-top:8px"><span class="lbl">배속</span>'
-   +       [0.25,0.5,1].map(r=>'<button class="btn sm" data-myrate="'+r+'">'+r+'x</button>').join("")
-   +       '<button class="btn sm" data-my="flip">↔ 반전</button></div>'
-   +   '</div>'
-   + '</div></details>'
-   + '</div>';
+   +   '<div class="ppane" id="ppane">'+paneHTML(v, blocked)+'</div>'
+   + '</div></div>';
 
   if(window.innerWidth<980){ const b=$("#btnBack"); if(b) b.style.display="inline-flex"; }
+  document.body.classList.toggle("inplayer", window.innerWidth<980);
   initCanvas();
-  wireMy();
-  if(!blocked && ytReady) mountYT();
+  if(ptab==="my") wireMy();
+  if(!blocked && (isLocal(v) || ytReady)) mountPlayer();
 }
-</script>
-<script>
-"use strict";
+
+/* 왼쪽 메뉴에서 고른 칸만 다시 그린다. 플레이어는 건드리지 않으므로 재생이 끊기지 않는다. */
+function renderPane(){
+  const v=V(curId); const el=$("#ppane");
+  if(!v || !el) return;
+  el.innerHTML = paneHTML(v, blockedNow());
+  $$(".pmenu button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.ptab===ptab)));
+  if(ptab==="my") wireMy();
+}
+
+function paneHTML(v, blocked){
+  if(ptab==="play") return paneSpeed(v, blocked);
+  if(ptab==="bm")   return paneBm(v, blocked);
+  if(ptab==="note") return paneNote(v, blocked);
+  if(ptab==="info") return paneInfo(v);
+  return paneMy(v);
+}
+
+function paneSpeed(v, blocked){
+  if(blocked) return '<div class="empty">재생이 막힌 화면에서는 쓸 수 없어요.</div>';
+  return ''
+   + '<div class="ctrl-row" id="rateRow"><span class="lbl">배속</span>'
+   +   [0.25,0.5,1].map(r=>'<button class="btn sm" data-rate="'+r+'" aria-pressed="'+(rate===r)+'">'+r+'x</button>').join("")
+   + '</div>'
+   + '<div class="ctrl-row"><span class="lbl">프레임</span>'
+   +   [24,30,60].map(f=>'<button class="btn sm" data-fps="'+f+'" aria-pressed="'+(v.fps===f)+'">'+f+'fps</button>').join("")
+   +   (isLocal(v)?'<span class="kbd">내 영상은 정확히 한 프레임씩 움직입니다</span>':'<span class="kbd">유튜브는 1/'+((v.fps)||30)+'초씩 건너뜁니다</span>')
+   + '</div>'
+   + '<div class="ab">'
+   +   '<span class="lbl">구간 반복</span>'
+   +   '<button class="btn sm" data-set="A">A 지금</button>'
+   +   '<button class="btn sm" data-set="B">B 지금</button>'
+   +   '<button class="btn sm" id="btnLoop" aria-pressed="'+loopOn+'">반복 '+(loopOn?"켜짐":"꺼짐")+'</button>'
+   +   '<span class="val mono">'+(v.loopA!=null?clock2(v.loopA):"A –")+' → '+(v.loopB!=null?clock2(v.loopB):"B –")+'</span>'
+   +   (v.loopA!=null||v.loopB!=null?'<button class="btn sm ghost" id="btnABclr">지우기</button>':"")
+   + '</div>'
+   + '<div class="ctrl-row">'
+   +   '<button class="btn sm" id="btnBm">🔖 이 지점 북마크</button>'
+   +   '<button class="btn sm" id="btnFlip" aria-pressed="'+flip+'">↔ 좌우 반전</button>'
+   +   '<button class="btn sm" id="btnDraw" aria-pressed="'+drawMode+'">✎ 선 그리기</button>'
+   + '</div>'
+   + (drawMode||v.lines.length ? '<div class="ctrl-row">'
+   +   (drawMode?'<button class="btn sm" data-tool="line" aria-pressed="'+(tool==="line")+'">직선</button><button class="btn sm" data-tool="free" aria-pressed="'+(tool==="free")+'">자유선</button>':"")
+   +   (v.lines.length?'<button class="btn sm ghost" id="btnUndo">↩ 되돌리기</button><button class="btn sm ghost" id="btnClrLines">선 지우기</button>':"")
+   +   '</div>' : "")
+   + '<div class="kbd" style="margin-top:4px">PC 단축키 — <b>Space</b> 재생 · <b>←</b><b>→</b> 프레임 · <b>Shift+←→</b> 0.5초 · <b>A</b><b>B</b> 구간 · <b>L</b> 반복</div>';
+}
+
+function paneBm(v, blocked){
+  return '<div class="sec-h" style="margin:0 0 8px"><h2>북마크</h2>'
+   + (blocked?'<span class="hint">분:초로 직접 추가</span>':'<span class="hint">누르면 그 지점으로</span>')+'</div>'
+   + (v.bookmarks.length
+     ? '<div class="bms">'+v.bookmarks.slice().sort((a,b)=>a.t-b.t).map(b=>{
+         const face='<span class="mono">'+esc(clock(b.t))+'</span> '+esc(b.label||"지점");
+         const hit = blocked
+           ? '<a class="bmgo" href="'+esc(ytLink(v,b.t))+'" target="_blank" rel="noopener">'+face+'</a>'
+           : '<button data-jump="'+b.t+'">'+face+'</button>';
+         return '<span class="bm">'+hit+'<button class="x" data-bmdel="'+b.t+'" aria-label="북마크 삭제">✕</button></span>';
+       }).join("")+'</div>'
+     : '<div style="font-size:13px;color:var(--muted)">아직 없어요. 중요한 순간마다 찍어 두면 연습장에서 바로 그 장면으로 갑니다.</div>')
+   + (blocked
+     ? '<div class="ctrl-row" style="margin-top:10px"><input type="text" id="bmTime" placeholder="0:08" style="max-width:90px" class="mono"><input type="text" id="bmLabel" placeholder="지점 이름"><button class="btn sm" id="btnBmManual">추가</button></div>'
+     : '<div class="ctrl-row" style="margin-top:10px"><button class="btn sm primary" id="btnBm">🔖 지금 지점 담기</button><input type="text" id="bmLabel" placeholder="이름 (예: 임팩트)" style="flex:1"></div>');
+}
+
+function paneNote(v, blocked){
+  return '<div class="seg" id="phaseSeg">'
+   +   '<button data-phase="before" aria-pressed="'+(notePhase==="before")+'">연습 전</button>'
+   +   '<button data-phase="after" aria-pressed="'+(notePhase==="after")+'">연습 후</button>'
+   + '</div>'
+   + '<textarea id="noteText" style="margin-top:9px" placeholder="'+(notePhase==="before"?"오늘 이 영상에서 뭘 따라해 볼지":"해보니 어땠는지 — 공이 어떻게 날아갔는지까지")+'"></textarea>'
+   + '<div class="ctrl-row" style="margin-top:8px"><button class="btn primary sm" id="btnNote">코멘트 남기기</button>'
+   + (blocked?"":'<span class="kbd">지금 보고 있는 지점이 함께 기록됩니다</span>')+'</div>'
+   + (v.notes.length?'<div class="notes" style="margin-top:10px">'+v.notes.slice().reverse().map(n=>
+       '<div class="note"><span class="ph-b '+(n.phase==="after"?"after":"before")+'">'+(n.phase==="after"?"후":"전")+'</span>'
+     + '<span class="tx">'+esc(n.text)+'<span class="at">'+esc(dayLabel(n.at))+(n.t?' · '+esc(clock(n.t))+' 지점':"")+'</span></span>'
+     + '<button class="x" data-ndel="'+esc(n.id)+'" aria-label="코멘트 삭제">✕</button></div>').join("")+'</div>'
+     : '<div class="empty" style="padding:16px">치기 전에 뭘 해볼지, 치고 나서 어땠는지를 남겨 두세요.</div>');
+}
+
+function paneInfo(v){
+  const inQ=S.queue.indexOf(v.id)>=0;
+  return '<div><div class="lbl" style="margin-bottom:5px">핵심 한 줄</div>'
+   + '<input type="text" id="pointEdit" value="'+esc(v.point||"")+'" placeholder="연습장에서 이것만 보고 치면 됨"></div>'
+   + '<div style="margin-top:12px"><div class="lbl" style="margin-bottom:5px">제목</div>'
+   + '<input type="text" id="titleEdit" value="'+esc(v.title||"")+'" placeholder="제목"></div>'
+   + '<div style="margin-top:12px"><div class="lbl" style="margin-bottom:5px">카테고리</div>'
+   + '<select id="catEdit">'+S.cats.map(c=>'<option value="'+esc(c)+'"'+(c===v.cat?' selected':'')+'>'+esc(c)+'</option>').join("")+'</select></div>'
+   + '<div style="margin-top:12px"><div class="lbl" style="margin-bottom:5px">해보니 어땠나</div>'
+   + '<div class="seg">'+EFFECT.slice(1).map(e=>'<button data-eff="'+e.k+'" aria-pressed="'+(v.effect===e.k)+'">'+e.g+" "+e.t+'</button>').join("")+'</div></div>'
+   + '<div class="ctrl-row" style="margin-top:12px"><span class="lbl">다시 보기</span>'
+   +   [7,14,30].map(d=>'<button class="btn sm" data-rev="'+d+'">'+d+'일 뒤</button>').join("")
+   +   (v.review?'<span style="font-size:12px;color:var(--muted)">'+esc(new Date(v.review).toLocaleDateString("ko-KR"))+' 예정</span><button class="btn sm ghost" data-rev="0">해제</button>':"")
+   + '</div>'
+   + '<div class="ctrl-row" style="margin-top:12px"><button class="btn sm" data-q="'+esc(v.id)+'" aria-pressed="'+inQ+'">'+(inQ?"✓ 오늘 연습에 담김":"＋ 오늘 연습에 담기")+'</button></div>';
+}
+
+function paneMy(v){
+  return '<p style="font-size:12.5px; color:var(--muted); margin:0 0 9px">폰에 있는 영상을 아래에서 고르면 이 영상과 나란히 놓고 비교합니다. 여기서 고른 건 저장되지 않습니다 — 계속 두고 쓰려면 보관함에서 <b>폰 영상 담기</b>로 넣으세요.</p>'
+   + '<input type="file" id="myFile" accept="video/*" class="btn" style="padding:9px; width:100%">'
+   + '<div class="stage" id="myStage" style="border-radius:11px; margin-top:10px; display:none"><div class="ratio"><video id="myVid" playsinline webkit-playsinline></video></div></div>'
+   + '<div id="myCtrl" style="display:none; margin-top:9px">'
+   +   '<div class="transport">'
+   +     '<button class="btn" data-my="-1"><span class="g">◀</span><span class="x">프레임</span></button>'
+   +     '<button class="btn play" data-my="play"><span class="g">▶</span><span class="x">재생</span></button>'
+   +     '<button class="btn" data-my="1"><span class="g">▶</span><span class="x">프레임</span></button>'
+   +   '</div>'
+   +   '<div class="ctrl-row" style="margin-top:8px"><span class="lbl">배속</span>'
+   +     [0.25,0.5,1].map(r=>'<button class="btn sm" data-myrate="'+r+'">'+r+'x</button>').join("")
+   +     '<button class="btn sm" data-my="flip">↔ 반전</button></div>'
+   + '</div>';
+}
+
 /* ───────── 렌더: 연습 큐 · 기록 ───────── */
 function renderQueue(){
   const box=$("#qlist");
@@ -819,20 +1041,21 @@ function renderQueue(){
 
 /* ───────── 화면 전환 ───────── */
 function go(view){
+  if(view!=="play") document.body.classList.remove("inplayer");
   S.tab = (view==="play") ? "lib" : view;
   document.body.dataset.view=view;
   $$(".tab").forEach(t=>t.setAttribute("aria-selected", String(t.dataset.go===(view==="play"?"lib":view))));
   $(".pane-practice").hidden = view!=="practice";
   $(".pane-backup").hidden = view!=="backup";
   if(view==="practice") renderQueue();
-  if(view==="backup"){ $("#ioBox").value=JSON.stringify(S,null,1); showVersions(); }
+  if(view==="backup"){ $("#ioBox").value=JSON.stringify(S,null,1); showVersions(); showStorage(); }
   save();
   window.scrollTo(0,0);
 }
 function openVideo(id){
   const v=V(id); if(!v) return;
   if(curId!==id){
-    curId=id; flip=false; drawMode=false; loopOn=(v.loopA!=null&&v.loopB!=null); cur=v.start||0; dur=0;
+    curId=id; flip=false; drawMode=false; ptab="play"; loopOn=(v.loopA!=null&&v.loopB!=null); cur=v.start||0; dur=0;
     v.lastAt=new Date().toISOString(); save();
   }
   renderPlayer(); renderList();
@@ -882,6 +1105,55 @@ function addVideo(){
   openVideo(v.id);
 }
 
+/* ───────── 폰에 있는 영상 담기 ───────── */
+const thumbURL={};
+async function addLocal(file){
+  if(!file) return;
+  const okType = /^video\//.test(file.type||"") || /\.(mp4|m4v|mov|webm|ogv|avi|mkv)$/i.test(file.name||"");
+  if(!okType){ toast("영상 파일이 아니에요."); return; }
+  if(!window.indexedDB){ toast("이 브라우저에서는 영상을 저장할 수 없어요."); return; }
+  toast("영상을 담는 중…");
+  const id=uid();
+  let meta={w:16,h:9,d:0,thumb:null};
+  try{ meta = await probeVideo(file); }catch(e){}
+  try{
+    await idbPut("vid:"+id, file);
+    if(meta.thumb) await idbPut("thumb:"+id, meta.thumb);
+  }catch(err){
+    try{ await idbDel("vid:"+id); await idbDel("thumb:"+id); }catch(e){}
+    toast("저장 공간이 부족해 담지 못했어요. 백업 탭에서 담아 둔 영상을 정리해 주세요.");
+    return;
+  }
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+  let cat=$("#inCat").value; if(cat==="__new") cat=S.cats[0];
+  const base=(file.name||"내 영상").replace(/\.[^.]+$/,"");
+  const v={
+    id:id, src:"local", vid:null, kind: (meta.h>meta.w ? "short":"long"), start:0,
+    title: ($("#inTitle").value.trim() || base || "내 영상"),
+    point: $("#inPoint").value.trim(), cat: cat||S.cats[0],
+    size: file.size||0, secs: meta.d||0,
+    addedAt:new Date().toISOString(), lastAt:new Date().toISOString(),
+    fps:30, bookmarks:[], notes:[], lines:[], loopA:null, loopB:null, effect:0, review:null
+  };
+  S.vids.push(v); save();
+  $("#inTitle").value=""; $("#inPoint").value="";
+  renderCats(); renderList();
+  toast("담았어요. 유튜브 영상과 똑같이 쓸 수 있어요.");
+  openVideo(v.id);
+}
+function fillLocalThumbs(){
+  $$("img[data-thumb]").forEach(function(img){
+    const id=img.dataset.thumb;
+    if(img.dataset.done) return;
+    if(thumbURL[id]){ img.src=thumbURL[id]; img.dataset.done="1"; return; }
+    img.dataset.done="1";
+    idbGet("thumb:"+id).then(function(b){
+      if(!b) return;
+      try{ thumbURL[id]=URL.createObjectURL(b); img.src=thumbURL[id]; }catch(e){}
+    }).catch(function(){});
+  });
+}
+
 /* ───────── 내 스윙 영상 ───────── */
 let myFps=30, myFlip=false;
 function myVid(){ return $("#myVid"); }
@@ -898,10 +1170,22 @@ function wireMy(){
 /* ───────── 이벤트 ───────── */
 let pending={};
 document.addEventListener("click", function(e){
-  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],button[id]");
+  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],button[id]");
   if(!t) return;
   const d=t.dataset, id=t.id, v=V(curId);
 
+  if(d.ptab){ ptab=d.ptab; renderPane(); return; }
+  if(d.locdel){
+    const w=V(d.locdel); if(!w) return;
+    if(pending.loc!==d.locdel){ pending.loc=d.locdel; t.textContent="정말?"; setTimeout(()=>{ if(pending.loc===d.locdel){ pending.loc=null; t.textContent="지우기"; } },3000); return; }
+    pending.loc=null;
+    if(curId===w.id){ unmount(); curId=null; renderPlayer(); }
+    idbDel("vid:"+w.id); idbDel("thumb:"+w.id);
+    if(thumbURL[w.id]){ try{URL.revokeObjectURL(thumbURL[w.id])}catch(e){} delete thumbURL[w.id]; }
+    S.vids=S.vids.filter(x=>x.id!==w.id); S.queue=S.queue.filter(x=>x!==w.id);
+    save(); renderCats(); renderList(); showStorage(); toast("지웠어요.");
+    return;
+  }
   if(d.go){ go(d.go); return; }
   if(d.cat){
     if(d.cat==="__newcat"){ askNewCat(); return; }
@@ -912,37 +1196,38 @@ document.addEventListener("click", function(e){
     const i=S.queue.indexOf(d.q);
     if(i>=0) S.queue.splice(i,1); else S.queue.push(d.q);
     save(); renderCats(); renderList(); renderQueue();
+    if(curId===d.q && ptab==="info") renderPane();
     toast(i>=0?"큐에서 뺐어요.":"오늘 연습 큐에 담았어요.");
     return;
   }
   if(d.jump!==undefined){ seek(+d.jump); return; }
-  if(d.bmdel!==undefined && v){ v.bookmarks=v.bookmarks.filter(b=>String(b.t)!==d.bmdel); save(); renderPlayer(); renderList(); return; }
+  if(d.bmdel!==undefined && v){ v.bookmarks=v.bookmarks.filter(b=>String(b.t)!==d.bmdel); save(); renderPane(); renderList(); return; }
   if(d.step!==undefined){ step(+d.step); return; }
   if(d.nudge!==undefined){ nudge(+d.nudge); return; }
   if(d.rate!==undefined){ setRate(+d.rate); return; }
-  if(d.fps!==undefined && v){ v.fps=+d.fps; save(); renderPlayer(); return; }
+  if(d.fps!==undefined && v){ v.fps=+d.fps; save(); renderPane(); return; }
   if(d.set && v){
-    const now = yt&&yt.getCurrentTime ? yt.getCurrentTime() : cur;
+    const now = P ? P.time() : cur;
     if(d.set==="A") v.loopA=+now.toFixed(2); else v.loopB=+now.toFixed(2);
     if(v.loopA!=null && v.loopB!=null && v.loopB<=v.loopA){ const a=v.loopA; v.loopA=v.loopB; v.loopB=a; }
     if(v.loopA!=null && v.loopB!=null) loopOn=true;
-    save(); renderPlayer(); return;
+    save(); renderPane(); return;
   }
-  if(d.tool){ tool=d.tool; renderPlayer(); return; }
+  if(d.tool){ tool=d.tool; renderPane(); return; }
   if(d.eff!==undefined && v){
-    v.effect = (v.effect===+d.eff) ? 0 : +d.eff; save(); renderPlayer(); renderCats(); renderList();
+    v.effect = (v.effect===+d.eff) ? 0 : +d.eff; save(); renderPane(); renderCats(); renderList();
     if(v.effect===3) toast("‘이거닷’ 표시! 보관함 맨 위 칩으로 모아 볼 수 있어요.");
     return;
   }
   if(d.rev!==undefined && v){
     const n=+d.rev;
     v.review = n? new Date(Date.now()+n*86400000).toISOString() : null;
-    save(); renderPlayer(); renderCats(); renderList();
+    save(); renderPane(); renderCats(); renderList();
     toast(n?n+"일 뒤에 ‘복습할 때’ 칩에 올라옵니다.":"다시 보기 해제");
     return;
   }
-  if(d.phase){ notePhase=d.phase; renderPlayer(); return; }
-  if(d.ndel && v){ v.notes=v.notes.filter(n=>n.id!==d.ndel); save(); renderPlayer(); renderList(); return; }
+  if(d.phase){ notePhase=d.phase; renderPane(); return; }
+  if(d.ndel && v){ v.notes=v.notes.filter(n=>n.id!==d.ndel); save(); renderPane(); renderList(); return; }
   if(d.qup){
     const i=S.queue.indexOf(d.qup);
     if(i>0){ S.queue.splice(i,1); S.queue.splice(i-1,0,d.qup); save(); renderQueue(); }
@@ -966,17 +1251,26 @@ document.addEventListener("click", function(e){
     case "btnLoop":
       if(!v) break;
       if(v.loopA==null||v.loopB==null){ toast("A와 B 지점을 먼저 찍어 주세요."); break; }
-      loopOn=!loopOn; renderPlayer(); break;
-    case "btnABclr": if(v){ v.loopA=null; v.loopB=null; loopOn=false; save(); renderPlayer(); } break;
-    case "btnFlip": flip=!flip; renderPlayer(); break;
-    case "btnDraw": drawMode=!drawMode; renderPlayer(); break;
-    case "btnUndo": if(v){ v.lines.pop(); save(); redraw(); renderPlayer(); } break;
-    case "btnClrLines": if(v){ v.lines=[]; save(); redraw(); renderPlayer(); } break;
+      loopOn=!loopOn; renderPane(); break;
+    case "btnABclr": if(v){ v.loopA=null; v.loopB=null; loopOn=false; save(); renderPane(); } break;
+    case "btnFlip": {
+      flip=!flip;
+      const st=$("#stage"); if(st) st.classList.toggle("flip", flip);
+      t.setAttribute("aria-pressed", String(flip)); break;
+    }
+    case "btnDraw": {
+      drawMode=!drawMode;
+      if(dc) dc.classList.toggle("on", drawMode);
+      renderPane(); break;
+    }
+    case "btnUndo": if(v){ v.lines.pop(); save(); redraw(); renderPane(); } break;
+    case "btnClrLines": if(v){ v.lines=[]; save(); redraw(); renderPane(); } break;
     case "btnBm": {
       if(!v) break;
-      const now = yt&&yt.getCurrentTime ? +yt.getCurrentTime().toFixed(2) : +cur.toFixed(2);
-      v.bookmarks.push({t:now, label:"지점 "+(v.bookmarks.length+1)});
-      save(); renderPlayer(); renderList(); toast(clock(now)+" 북마크");
+      const now = P ? +P.time().toFixed(2) : +cur.toFixed(2);
+      const lab=($("#bmLabel")&&$("#bmLabel").value.trim()) || ("지점 "+(v.bookmarks.length+1));
+      v.bookmarks.push({t:now, label:lab});
+      save(); ptab="bm"; renderPane(); renderList(); toast(clock(now)+" 북마크");
       break;
     }
     case "btnBmManual": {
@@ -986,21 +1280,22 @@ document.addEventListener("click", function(e){
       if(!m){ toast("0:08 처럼 분:초로 적어 주세요."); break; }
       const t = m[2]!==undefined ? (+m[1]*60 + +m[2]) : +m[1];
       v.bookmarks.push({t:t, label:($("#bmLabel").value.trim()||"지점 "+(v.bookmarks.length+1))});
-      save(); renderPlayer(); renderList(); break;
+      save(); renderPane(); renderList(); break;
     }
     case "btnNote": {
       if(!v) break;
       const tx=$("#noteText").value.trim();
       if(!tx){ toast("내용을 적어 주세요."); break; }
-      const now = yt&&yt.getCurrentTime ? +yt.getCurrentTime().toFixed(1) : 0;
+      const now = P ? +P.time().toFixed(1) : 0;
       v.notes.push({id:uid(), phase:notePhase, text:tx, at:new Date().toISOString(), t:now||null});
-      save(); renderPlayer(); renderList(); toast(notePhase==="before"?"연습 전 코멘트 저장":"연습 후 코멘트 저장"); break;
+      save(); renderPane(); renderList(); toast(notePhase==="before"?"연습 전 코멘트 저장":"연습 후 코멘트 저장"); break;
     }
     case "btnDel": {
       if(!v) break;
       if(pending.del!==v.id){ pending.del=v.id; t.textContent="정말?"; setTimeout(()=>{ if(pending.del===v.id){ pending.del=null; t.textContent="🗑"; } },3000); break; }
+      if(isLocal(v)){ idbDel("vid:"+v.id); idbDel("thumb:"+v.id); if(thumbURL[v.id]){ try{URL.revokeObjectURL(thumbURL[v.id])}catch(e){} delete thumbURL[v.id]; } }
       S.vids=S.vids.filter(x=>x.id!==v.id); S.queue=S.queue.filter(x=>x!==v.id);
-      pending.del=null; curId=null; save(); renderCats(); renderList(); renderPlayer(); go("lib"); toast("삭제했어요."); break;
+      pending.del=null; curId=null; unmount(); save(); renderCats(); renderList(); renderPlayer(); go("lib"); toast("삭제했어요."); break;
     }
     case "btnFinish": {
       const done=S.queue.slice();
@@ -1047,11 +1342,18 @@ document.addEventListener("click", function(e){
 
 $("#inSearch").addEventListener("input", renderList);
 $("#inCat").addEventListener("change", function(){ if(this.value==="__new") askNewCat(n=>{ $("#inCat").value=n; }); });
+document.addEventListener("change", function(e){
+  if(e.target.id==="catEdit"){ const v=V(curId); if(v){ v.cat=e.target.value; save(); renderCats(); renderList(); const h=document.querySelector(".phead .sub"); if(h) renderPlayerHead(); } }
+  if(e.target.id==="localFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) addLocal(f); }
+});
+function renderPlayerHead(){ const v=V(curId); const h=document.querySelector(".phead .sub"); if(!v||!h) return;
+  h.innerHTML=esc(v.cat||"미분류")+" · "+(isLocal(v)?"내 영상":'<a href="'+esc(ytLink(v,cur))+'" target="_blank" rel="noopener" style="color:var(--accent)">유튜브 원본</a>'); }
 $("#inUrl").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#inTitle").focus(); } });
 $("#inPoint").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); addVideo(); } });
 document.addEventListener("input", function(e){
-  if(e.target.id==="scrub"){ if(yt&&yt.seekTo){ cur=+e.target.value; yt.seekTo(cur,true); paintTime(); } }
-  if(e.target.id==="pointEdit"){ const v=V(curId); if(v){ v.point=e.target.value; save(); } }
+  if(e.target.id==="scrub"){ if(P){ cur=+e.target.value; P.seek(cur); paintTime(); } }
+  if(e.target.id==="pointEdit"){ const v=V(curId); if(v){ v.point=e.target.value; save(); renderList(); } }
+  if(e.target.id==="titleEdit"){ const v=V(curId); if(v){ v.title=e.target.value; save(); renderList(); const h=document.querySelector(".phead .ttl"); if(h) h.textContent=v.title||"제목 없음"; } }
 });
 document.addEventListener("keydown", function(e){
   if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -1063,7 +1365,7 @@ document.addEventListener("keydown", function(e){
   else if(k==="a"||k==="b"){ const b=document.querySelector('[data-set="'+k.toUpperCase()+'"]'); if(b) b.click(); }
   else if(k==="l"){ const b=$("#btnLoop"); if(b) b.click(); }
 });
-window.addEventListener("resize", function(){ fitCanvas(); redraw(); });
+window.addEventListener("resize", function(){ if(window.innerWidth>=980) document.body.classList.remove("inplayer"); fitCanvas(); redraw(); });
 
 async function toggleWake(btn){
   try{
@@ -1142,7 +1444,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0249";
+const APP_VERSION = "2026-12-10-0425";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */
@@ -1195,6 +1497,32 @@ async function hardReload(){
     }
   }catch(e){}
   location.replace(location.pathname + "?u=" + Date.now());
+}
+
+/* 폰 영상이 차지하는 공간을 보여 준다 */
+function mb(n){ if(n<1048576) return Math.max(1,Math.round(n/1024))+" KB"; return (n/1048576).toFixed(n>=10485760?0:1)+" MB"; }
+async function showStorage(){
+  const el=$("#storeBody"); if(!el) return;
+  const locals=S.vids.filter(isLocal);
+  if(!locals.length){
+    el.innerHTML='<p class="installnote">담아 둔 폰 영상이 없습니다. 보관함에서 <b>폰에 있는 영상 담기</b>로 넣으면 유튜브 영상과 똑같이 쓸 수 있어요.</p>';
+    return;
+  }
+  const used=locals.reduce((a,v)=>a+(v.size||0),0);
+  let quota="";
+  try{
+    if(navigator.storage && navigator.storage.estimate){
+      const q=await navigator.storage.estimate();
+      if(q && q.quota) quota=" · 이 기기에서 쓸 수 있는 공간 약 "+mb(q.quota);
+    }
+  }catch(e){}
+  el.innerHTML='<p class="installnote">영상 <b>'+locals.length+'개</b>, 약 <b>'+esc(mb(used))+'</b>'+esc(quota)+'</p>'
+    + '<div style="display:flex; flex-direction:column; gap:6px">'
+    + locals.map(v=>'<div style="display:flex; gap:8px; align-items:center; font-size:13px">'
+        + '<span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">'+esc(v.title||"내 영상")+'</span>'
+        + '<span class="mono" style="color:var(--muted); font-size:12px">'+esc(mb(v.size||0))+'</span>'
+        + '<button class="btn sm ghost danger" data-locdel="'+esc(v.id)+'">지우기</button></div>').join("")
+    + '</div>';
 }
 
 /* 지금 돌고 있는 버전과 서버 버전을 그대로 보여 준다 */

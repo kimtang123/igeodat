@@ -86,6 +86,16 @@ header.top{
   color:var(--ink); font-size:12.5px; font-weight:600; text-align:center;
   padding:7px max(14px,env(safe-area-inset-left));
 }
+.updbar{
+  background:var(--accent-fill); color:var(--on-accent);
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:9px max(14px,env(safe-area-inset-left));
+  font-size:13px; font-weight:700;
+}
+.updbar button{
+  margin-left:auto; border:0; background:var(--on-accent); color:var(--accent-fill);
+  border-radius:8px; padding:7px 13px; min-height:36px; font-weight:700; font-size:13px;
+}
 .installnote{font-size:13.5px; color:var(--muted); margin:0}
 .installnote b{color:var(--ink)}
 
@@ -288,6 +298,7 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
     <button class="tab install" id="btnInstall" hidden>⬇ 홈 화면에 추가</button>
   </nav>
 </header>
+<div class="updbar" id="updBar" hidden>앱이 새 버전으로 바뀌었어요.<button id="btnUpd">지금 적용</button></div>
 <div class="offbar" id="offBar" hidden>오프라인입니다 — 저장해 둔 메모·북마크·카테고리는 그대로 보입니다. 유튜브 재생만 안 됩니다.</div>
 
 <main class="app">
@@ -998,6 +1009,7 @@ document.addEventListener("click", function(e){
       S.queue=[]; pending.q=0; save(); renderQueue(); renderCats(); renderList(); break;
     case "btnWake": toggleWake(t); break;
     case "btnInstall": case "btnInstall2": doInstall(); break;
+    case "btnUpd": applyUpdate(); break;
     case "btnCopy":
       navigator.clipboard.writeText($("#ioBox").value).then(()=>toast("복사했어요. 메모앱에 붙여넣어 보관하세요.")).catch(()=>toast("복사가 막혔어요. 글상자를 직접 선택해 복사해 주세요."));
       break;
@@ -1105,12 +1117,53 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
       reg.addEventListener("updatefound", function(){
         const nw=reg.installing; if(!nw) return;
         nw.addEventListener("statechange", function(){
-          if(nw.state==="installed" && navigator.serviceWorker.controller) toast("새 버전이 준비됐어요. 앱을 닫았다 열면 적용됩니다.");
+          if(nw.state==="installed" && navigator.serviceWorker.controller){
+            updateSeen=true; const bar=$("#updBar"); if(bar) bar.hidden=false;
+          }
         });
       });
     }).catch(function(){ /* file:// 이나 샌드박스에서는 등록되지 않는다 */ });
   });
 }
+
+/* ───────── 새 버전 감지 ─────────
+   앱 본체가 서버에서 바뀌었는지 확인한다. 홈 화면 앱은 전환기에서 되살아날 때
+   페이지를 다시 불러오지 않으므로, 화면이 다시 보일 때마다 직접 확인한다. */
+let bootTag=null, updateSeen=false;
+async function versionTag(){
+  try{
+    const r = await fetch("./index.html", {method:"HEAD", cache:"no-store"});
+    if(!r || !r.ok) return null;
+    return r.headers.get("etag") || r.headers.get("last-modified") || null;
+  }catch(e){ return null; }
+}
+async function checkUpdate(){
+  if(updateSeen || navigator.onLine===false) return;
+  const t = await versionTag();
+  if(!t) return;
+  if(!bootTag){ bootTag=t; return; }
+  if(t!==bootTag){
+    updateSeen=true;
+    const bar=$("#updBar"); if(bar) bar.hidden=false;
+  }
+}
+async function applyUpdate(){
+  try{
+    if(window.caches){ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }
+  }catch(e){}
+  try{
+    if(navigator.serviceWorker){
+      const r=await navigator.serviceWorker.getRegistration();
+      if(r) await r.update();
+    }
+  }catch(e){}
+  location.reload();
+}
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState==="visible"){ checkUpdate(); netState(); }
+});
+window.addEventListener("focus", checkUpdate);
+window.addEventListener("online", checkUpdate);
 
 /* ───────── 바로가기(#practice · #add) ───────── */
 function fromHash(){
@@ -1124,7 +1177,7 @@ window.addEventListener("hashchange", fromHash);
 /* ───────── 시작 ───────── */
 renderCats(); renderList(); renderPlayer(); renderQueue();
 if(!fromHash()) go(S.tab==="play"?"lib":S.tab);
-netState(); showInstall();
+netState(); showInstall(); checkUpdate();
 </script>
 </body>
 </html>

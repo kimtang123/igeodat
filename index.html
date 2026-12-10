@@ -328,6 +328,14 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 }
 .toast.show{opacity:1; transform:translateX(-50%) translateY(-4px)}
 @media (prefers-reduced-motion:reduce){*{transition:none !important; animation:none !important}}
+/* ── 확인창 ── */
+.modal{position:fixed; inset:0; z-index:200; display:grid; place-items:center;
+  background:rgba(0,0,0,.45); padding:24px; padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.modal .box{background:var(--surface); border:1px solid var(--line); border-radius:16px;
+  box-shadow:var(--shadow); padding:20px 18px 16px; width:min(320px,100%)}
+.modal p{margin:0 0 16px; font-size:15px; line-height:1.5}
+.modal .row{display:flex; gap:8px}
+.modal .row .btn{flex:1; justify-content:center}
 .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 </style>
 </head>
@@ -611,6 +619,7 @@ window.onYouTubeIframeAPIReady = function(){ ytReady=true; if(curId && !isLocal(
 let P=null;
 function unmount(){
   stopTick();
+  if(ccTimer){ clearTimeout(ccTimer); ccTimer=null; }
   if(P && P.destroy){ try{ P.destroy(); }catch(e){} }
   P=null; playing=false; dur=0;
 }
@@ -626,7 +635,7 @@ function mountYT(v){
   const host=$("#ytHost");
   if(!host || !window.YT || !YT.Player) return;
   host.innerHTML='<div id="ytFrame"></div>';
-  let yt=null;
+  let yt=null, ccDone=false;
   yt = new YT.Player("ytFrame",{
     width:"100%", height:"100%",
     videoId: v.vid,
@@ -636,15 +645,16 @@ function mountYT(v){
       onReady:function(){
         dur=yt.getDuration()||0;
         try{yt.setPlaybackRate(rate);}catch(e){}
-        /* 자막은 플레이어를 만들 때 켜는 쪽이 가장 잘 먹지만, 영상에 따라
-           이 모듈 호출이 있어야 자동 자막이 올라오기도 한다. */
-        try{ if(v.cc) yt.loadModule("captions"); else yt.unloadModule("captions"); }catch(e){}
-        try{ if(v.cc) yt.loadModule("cc"); else yt.unloadModule("cc"); }catch(e){}
+        ccApply(yt, false);
         startTick(); paintTime();
       },
       onStateChange:function(e){
         playing=(e.data===1); paintPlay();
-        if(e.data===1){ dur=yt.getDuration()||dur; startTick(); }
+        if(e.data===1){
+          dur=yt.getDuration()||dur; startTick();
+          /* 자막 트랙 목록은 영상이 실제로 돌기 시작해야 생기는 경우가 많다 */
+          if(!ccDone){ ccDone=true; ccApply(yt, false); }
+        }
       },
       onError:function(){ toast("이 영상은 외부 재생이 막혀 있어요. ‘유튜브에서 열기’를 눌러 주세요."); }
     }
@@ -655,6 +665,7 @@ function mountYT(v){
       time:()=>{try{return yt.getCurrentTime()||0}catch(e){return cur}},
       duration:()=>{try{return yt.getDuration()||0}catch(e){return dur}},
       setRate:r=>{try{yt.setPlaybackRate(r)}catch(e){}},
+      cc:report=>ccApply(yt, report),
       destroy:()=>{try{yt.destroy()}catch(e){}} };
 }
 function mountFile(v){
@@ -769,18 +780,60 @@ function holdStop(){
   clearTimeout(holdAteT);
   holdAteT=setTimeout(function(){ holdAte=false; }, 700);
 }
-/* 유튜브 자막 켜고 끄기. 보던 지점 그대로 플레이어를 다시 만든다 —
-   만들 때 켜 두는 쪽이 가장 확실하게 먹기 때문이다. 자동 자막이 없는
-   영상에서는 켜도 아무것도 안 나온다. */
+/* ───────── 유튜브 자막 ─────────
+   cc_load_policy 는 올려 둔 자막만 켜고 자동 생성 자막은 건드리지 못한다.
+   자동 자막까지 켜려면 captions 모듈을 올린 뒤 트랙 목록에서 하나를 직접
+   골라 줘야 한다. 그런데 그 목록은 영상이 실제로 돌기 시작해야 생길 때가
+   많아서, 준비됐을 때·재생이 시작됐을 때·버튼을 눌렀을 때 모두 시도하고
+   잠깐 기다리며 다시 본다. */
+let ccTimer=null;
+function ccTracks(yt){
+  let l=null;
+  try{ l=yt.getOption("captions","tracklist"); }catch(e){}
+  if(!l || !l.length){ try{ l=yt.getOption("cc","tracklist"); }catch(e){} }
+  return (l && l.length) ? l : null;
+}
+function ccName(t){
+  return t.displayName || t.languageName || t.name || t.languageCode || "자막";
+}
+function ccApply(yt, report){
+  if(ccTimer){ clearTimeout(ccTimer); ccTimer=null; }
+  if(!yt) return;
+  const v=V(curId); if(!v) return;
+  if(!v.cc){
+    try{ yt.setOption("captions","track",{}); }catch(e){}
+    try{ yt.unloadModule("captions"); }catch(e){}
+    try{ yt.unloadModule("cc"); }catch(e){}
+    return;
+  }
+  try{ yt.loadModule("captions"); }catch(e){}
+  try{ yt.loadModule("cc"); }catch(e){}
+  let tries=0;
+  (function poll(){
+    ccTimer=null;
+    const w=V(curId);
+    if(!w || !w.cc || !P || P.kind!=="yt") return;      /* 그새 끄거나 영상을 바꿨다 */
+    const list=ccTracks(yt);
+    if(list){
+      const pick = list.filter(t=>/^ko/i.test(t.languageCode||""))[0] || list[0];
+      try{ yt.setOption("captions","track", pick); }catch(e){}
+      try{ yt.setOption("cc","track", pick); }catch(e){}
+      if(report) toast("자막 켬 — "+ccName(pick));
+      return;
+    }
+    if(++tries<14){ ccTimer=setTimeout(poll, 400); return; }
+    if(report) toast(playing
+      ? "이 영상에는 자막이 없는 것 같아요."
+      : "재생을 눌러 주세요. 자막은 영상이 돌기 시작해야 올라옵니다.");
+  })();
+}
 function toggleCC(){
   const v=V(curId); if(!v || isLocal(v)) return;
+  if(!P || P.kind!=="yt"){ toast("영상이 아직 안 열렸어요."); return; }
   v.cc = !v.cc; save();
-  const wasPlaying = playing;
-  resumeAt = P ? P.time() : cur;
-  mountPlayer();
-  if(wasPlaying) setTimeout(function(){ if(P) P.play(); }, 700);
   renderPane();
-  toast(v.cc ? "자막 켬 — 자막이 있는 영상에서만 보입니다." : "자막 끔");
+  toast(v.cc ? "자막 켜는 중…" : "자막 끔");
+  if(P.cc) P.cc(true);
 }
 function togglePlay(){
   if(!P) return;
@@ -1407,6 +1460,8 @@ document.addEventListener("click", function(e){
     case "btnPaste": pasteUrl(); break;
     case "btnBack": go(backTo||"lib"); break;
     case "btnCC": toggleCC(); break;
+    case "exitNo": closeExit(); break;
+    case "exitYes": doExit(); break;
     case "btnPlay": togglePlay(); break;
     case "btnLoop":
       if(!v) break;
@@ -1516,6 +1571,7 @@ document.addEventListener("input", function(e){
   if(e.target.id==="titleEdit"){ const v=V(curId); if(v){ v.title=e.target.value; save(); renderList(); const h=document.querySelector(".phead .ttl"); if(h) h.textContent=v.title||"제목 없음"; } }
 });
 document.addEventListener("keydown", function(e){
+  if($("#exitAsk")){ if(e.key==="Escape"){ e.preventDefault(); closeExit(); } return; }
   if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if(!curId) return;
   const k=e.key.toLowerCase();
@@ -1525,6 +1581,45 @@ document.addEventListener("keydown", function(e){
   else if(k==="a"||k==="b"){ const b=document.querySelector('[data-set="'+k.toUpperCase()+'"]'); if(b) b.click(); }
   else if(k==="l"){ const b=$("#btnLoop"); if(b) b.click(); }
 });
+/* ───────── 안드로이드 백키 ─────────
+   홈 화면 앱에서 백키를 누르면 앱이 바로 닫혀 버린다. 히스토리에 돌아갈 칸을
+   하나 얹어 두고, 백키가 그 칸을 뽑아 가면 어디로 갈지 우리가 정한 다음 다시
+   얹는다. 그래서 칸은 늘 하나로 유지된다. 보관함에서 한 번 더 누르면 그때
+   종료할지 묻는다. */
+function navGuard(){ try{ history.pushState({ig:1}, ""); }catch(e){} }
+function askExit(){
+  if($("#exitAsk")) return;
+  const d=document.createElement("div");
+  d.id="exitAsk"; d.className="modal";
+  d.innerHTML='<div class="box" role="dialog" aria-modal="true">'
+    + '<p><b>이거닷!!!</b> 앱을 종료하시겠어요?</p>'
+    + '<div class="row"><button class="btn" id="exitNo">취소</button>'
+    + '<button class="btn primary" id="exitYes">종료</button></div></div>';
+  document.body.appendChild(d);
+  d.addEventListener("click", function(ev){ if(ev.target===d) closeExit(); });
+  const n=$("#exitNo"); if(n) n.focus();
+}
+function closeExit(){ const d=$("#exitAsk"); if(d) d.remove(); }
+let exiting=false;
+function doExit(){
+  closeExit();
+  exiting=true;                       /* 나가는 중에는 백키를 붙잡지 않는다 */
+  try{ history.back(); }catch(e){}    /* 얹어 둔 칸을 뺀다 */
+  setTimeout(function(){ try{ history.back(); }catch(e){} }, 60);  /* 첫 칸에서 앱 밖으로 */
+  setTimeout(function(){ try{ window.close(); }catch(e){} }, 500);
+  setTimeout(function(){ exiting=false; navGuard(); toast("닫히지 않으면 홈 버튼으로 나가 주세요."); }, 1000);
+}
+window.addEventListener("popstate", function(){
+  if(exiting) return;
+  navGuard();
+  if($("#exitAsk")){ closeExit(); return; }       /* 확인창이 떠 있으면 창만 닫는다 */
+  const view=document.body.dataset.view;
+  if(view==="play"){ go(backTo||"lib"); return; } /* 영상 보는 중이면 앱 안의 ← 와 같게 */
+  if(view!=="lib"){ go("lib"); return; }          /* 오늘 연습·백업에서는 보관함으로 */
+  askExit();
+});
+navGuard();
+
 /* 꾹 누르기: 손가락/마우스를 떼거나 창을 벗어나면 멈춘다 */
 document.addEventListener("pointerdown", function(e){
   if(e.button!==undefined && e.button!==0) return;
@@ -1619,7 +1714,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0511";
+const APP_VERSION = "2026-12-10-0523";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

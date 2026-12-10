@@ -1,6 +1,6 @@
 /* 이거닷!!! 서비스 워커 — 앱 껍데기를 캐시해서 연습장에서 통신이 끊겨도 열리게 한다.
    유튜브 영상 자체는 캐시할 수 없다(외부 출처). 저장해 둔 메모·북마크·카테고리는 기기 안에 있으므로 오프라인에서도 그대로 보인다. */
-const VERSION = "igeodat-v3";
+const VERSION = "igeodat-v4";
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const SHELL = [
   "./",
@@ -33,6 +33,8 @@ self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skip
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
+  // 버전 파일은 항상 네트워크에서 받아야 새 버전을 알아차린다
+  if (req.url.indexOf("version.txt") >= 0) return;
   let url;
   try { url = new URL(req.url); } catch (err) { return; }
   // 외부 출처: 글꼴만 캐시하고(오프라인에서도 글꼴 유지), 유튜브 등 나머지는 그대로 통과시킨다.

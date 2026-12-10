@@ -1127,27 +1127,37 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
 }
 
 /* ───────── 새 버전 감지 ─────────
-   앱 본체가 서버에서 바뀌었는지 확인한다. 홈 화면 앱은 전환기에서 되살아날 때
-   페이지를 다시 불러오지 않으므로, 화면이 다시 보일 때마다 직접 확인한다. */
-let bootTag=null, updateSeen=false;
-async function versionTag(){
+   홈 화면 앱은 전환기에서 되살아날 때 페이지를 다시 불러오지 않으므로,
+   화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
+   이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
+   헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
+const APP_VERSION = "2026-12-10-0235";
+let updateSeen=false, checking=false, pendingVer=null;
+/* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
+   같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */
+function triedAlready(v){
   try{
-    const r = await fetch("./index.html", {method:"HEAD", cache:"no-store"});
-    if(!r || !r.ok) return null;
-    return r.headers.get("etag") || r.headers.get("last-modified") || null;
-  }catch(e){ return null; }
+    const o=JSON.parse(sessionStorage.getItem("igeodat.tried")||"null");
+    return !!(o && o.v===v && (Date.now()-o.at) < 600000);
+  }catch(e){ return false; }
 }
 async function checkUpdate(){
-  if(updateSeen || navigator.onLine===false) return;
-  const t = await versionTag();
-  if(!t) return;
-  if(!bootTag){ bootTag=t; return; }
-  if(t!==bootTag){
-    updateSeen=true;
-    const bar=$("#updBar"); if(bar) bar.hidden=false;
-  }
+  if(updateSeen || checking || navigator.onLine===false) return;
+  checking=true;
+  try{
+    const r = await fetch("./version.txt?t="+Date.now(), {cache:"no-store"});
+    if(r && r.ok){
+      const v=(await r.text()).trim();
+      if(v && v!==APP_VERSION && !triedAlready(v)){
+        updateSeen=true; pendingVer=v;
+        const bar=$("#updBar"); if(bar) bar.hidden=false;
+      }
+    }
+  }catch(e){ /* 파일을 직접 열었거나 오프라인이면 확인할 길이 없다 */ }
+  checking=false;
 }
 async function applyUpdate(){
+  try{ if(pendingVer) sessionStorage.setItem("igeodat.tried", JSON.stringify({v:pendingVer, at:Date.now()})); }catch(e){}
   try{
     if(window.caches){ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }
   }catch(e){}

@@ -1,0 +1,24 @@
+{
+  "name": "이거닷!!!",
+  "short_name": "이거닷!!!",
+  "description": "유튜브에서 \"이거다\" 싶었던 골프 레슨을 담아 두고, 연습장에서 느린 배속·구간 반복으로 꺼내 보는 보관함.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0e1419",
+  "theme_color": "#0e1419",
+  "categories": ["sports", "education", "lifestyle"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "오늘 연습", "short_name": "연습", "url": "./#practice", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] },
+    { "name": "영상 담기", "short_name": "담기", "url": "./#add", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] }
+  ]
+}

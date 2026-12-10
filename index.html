@@ -640,7 +640,8 @@ function mountYT(v){
     width:"100%", height:"100%",
     videoId: v.vid,
     playerVars:{controls:0, rel:0, playsinline:1, modestbranding:1, iv_load_policy:3,
-                start:Math.floor(cur||0), fs:0, cc_load_policy: v.cc?1:0},
+                start:Math.floor(cur||0), fs:0,
+                cc_load_policy: v.cc?1:0, cc_lang_pref:"ko"},
     events:{
       onReady:function(){
         dur=yt.getDuration()||0;
@@ -786,16 +787,15 @@ function holdStop(){
    골라 줘야 한다. 그런데 그 목록은 영상이 실제로 돌기 시작해야 생길 때가
    많아서, 준비됐을 때·재생이 시작됐을 때·버튼을 눌렀을 때 모두 시도하고
    잠깐 기다리며 다시 본다. */
-let ccTimer=null;
+let ccTimer=null, ccInfo="", ccRetried=false;
 function ccTracks(yt){
   let l=null;
   try{ l=yt.getOption("captions","tracklist"); }catch(e){}
   if(!l || !l.length){ try{ l=yt.getOption("cc","tracklist"); }catch(e){} }
   return (l && l.length) ? l : null;
 }
-function ccName(t){
-  return t.displayName || t.languageName || t.name || t.languageCode || "자막";
-}
+function ccName(t){ return t.displayName || t.languageName || t.name || t.languageCode || "자막"; }
+function ccSay(txt){ ccInfo=txt; if(ptab==="play") renderPane(); }
 function ccApply(yt, report){
   if(ccTimer){ clearTimeout(ccTimer); ccTimer=null; }
   if(!yt) return;
@@ -804,6 +804,7 @@ function ccApply(yt, report){
     try{ yt.setOption("captions","track",{}); }catch(e){}
     try{ yt.unloadModule("captions"); }catch(e){}
     try{ yt.unloadModule("cc"); }catch(e){}
+    ccSay("");
     return;
   }
   try{ yt.loadModule("captions"); }catch(e){}
@@ -818,19 +819,33 @@ function ccApply(yt, report){
       const pick = list.filter(t=>/^ko/i.test(t.languageCode||""))[0] || list[0];
       try{ yt.setOption("captions","track", pick); }catch(e){}
       try{ yt.setOption("cc","track", pick); }catch(e){}
+      ccSay("트랙 "+list.length+"개 · "+ccName(pick));
       if(report) toast("자막 켬 — "+ccName(pick));
       return;
     }
-    if(++tries<14){ ccTimer=setTimeout(poll, 400); return; }
-    if(report) toast(playing
-      ? "이 영상에는 자막이 없는 것 같아요."
-      : "재생을 눌러 주세요. 자막은 영상이 돌기 시작해야 올라옵니다.");
+    if(++tries<10){ ccTimer=setTimeout(poll, 400); return; }
+    /* 트랙 목록이 안 잡히면 플레이어를 자막 켠 설정으로 한 번만 다시 연다 */
+    if(!ccRetried){
+      ccRetried=true;
+      ccSay("트랙 목록이 안 잡혀서 플레이어를 다시 여는 중…");
+      const wasPlaying=playing;
+      resumeAt = P ? P.time() : cur;
+      mountPlayer();
+      setTimeout(function(){ if(P) P.play(); }, wasPlaying?500:900);
+      return;
+    }
+    ccSay(playing ? "트랙을 못 찾음 — 이 영상엔 자막이 없을 수 있어요"
+                  : "재생을 누르면 올라옵니다");
+    if(report) toast(playing ? "이 영상에는 자막이 없는 것 같아요."
+                             : "재생을 눌러 주세요. 자막은 영상이 돌기 시작해야 올라옵니다.");
   })();
 }
 function toggleCC(){
   const v=V(curId); if(!v || isLocal(v)) return;
   if(!P || P.kind!=="yt"){ toast("영상이 아직 안 열렸어요."); return; }
   v.cc = !v.cc; save();
+  ccRetried=false;
+  ccInfo = v.cc ? "켜는 중…" : "";
   renderPane();
   toast(v.cc ? "자막 켜는 중…" : "자막 끔");
   if(P.cc) P.cc(true);
@@ -1095,6 +1110,7 @@ function paneSpeed(v, blocked){
    +   (drawMode?'<button class="btn sm" data-tool="line" aria-pressed="'+(tool==="line")+'">직선</button><button class="btn sm" data-tool="free" aria-pressed="'+(tool==="free")+'">자유선</button>':"")
    +   (v.lines.length?'<button class="btn sm ghost" id="btnUndo">↩ 되돌리기</button><button class="btn sm ghost" id="btnClrLines">선 지우기</button>':"")
    +   '</div>' : "")
+   + (!isLocal(v) && ccInfo ? '<div class="kbd" style="margin-top:4px">자막: '+esc(ccInfo)+'</div>' : "")
    + '<div class="kbd" style="margin-top:4px">프레임·0.5초 버튼은 <b>꾹 누르고 있으면</b> 계속 넘어갑니다</div>'
    + '<div class="kbd" style="margin-top:4px">PC 단축키 — <b>Space</b> 재생 · <b>←</b><b>→</b> 프레임 · <b>Shift+←→</b> 0.5초 · <b>A</b><b>B</b> 구간 · <b>L</b> 반복</div>';
 }
@@ -1193,6 +1209,7 @@ function renderQueue(){
 
 /* ───────── 화면 전환 ───────── */
 function go(view){
+  armGuard();
   if(view!=="play") document.body.classList.remove("inplayer");
   S.tab = (view==="play") ? "lib" : view;
   document.body.dataset.view=view;
@@ -1209,7 +1226,7 @@ function openVideo(id){
   /* ← 는 들어온 자리로 돌아간다. 오늘 연습에서 열었으면 오늘 연습으로. */
   backTo = (document.body.dataset.view==="practice") ? "practice" : "lib";
   if(curId!==id){
-    curId=id; flip=false; drawMode=false; ptab="play"; loopOn=(v.loopA!=null&&v.loopB!=null); cur=v.start||0; dur=0;
+    curId=id; flip=false; drawMode=false; ptab="play"; ccInfo=""; ccRetried=false; loopOn=(v.loopA!=null&&v.loopB!=null); cur=v.start||0; dur=0;
     v.lastAt=new Date().toISOString(); save();
   }
   renderPlayer(); renderList();
@@ -1460,7 +1477,7 @@ document.addEventListener("click", function(e){
     case "btnPaste": pasteUrl(); break;
     case "btnBack": go(backTo||"lib"); break;
     case "btnCC": toggleCC(); break;
-    case "exitNo": closeExit(); break;
+    case "exitNo": closeExit(); navGuard(); break;
     case "exitYes": doExit(); break;
     case "btnPlay": togglePlay(); break;
     case "btnLoop":
@@ -1571,7 +1588,7 @@ document.addEventListener("input", function(e){
   if(e.target.id==="titleEdit"){ const v=V(curId); if(v){ v.title=e.target.value; save(); renderList(); const h=document.querySelector(".phead .ttl"); if(h) h.textContent=v.title||"제목 없음"; } }
 });
 document.addEventListener("keydown", function(e){
-  if($("#exitAsk")){ if(e.key==="Escape"){ e.preventDefault(); closeExit(); } return; }
+  if($("#exitAsk")){ if(e.key==="Escape"){ e.preventDefault(); closeExit(); navGuard(); } return; }
   if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if(!curId) return;
   const k=e.key.toLowerCase();
@@ -1586,39 +1603,55 @@ document.addEventListener("keydown", function(e){
    하나 얹어 두고, 백키가 그 칸을 뽑아 가면 어디로 갈지 우리가 정한 다음 다시
    얹는다. 그래서 칸은 늘 하나로 유지된다. 보관함에서 한 번 더 누르면 그때
    종료할지 묻는다. */
-function navGuard(){ try{ history.pushState({ig:1}, ""); }catch(e){} }
+/* 크롬은 사용자가 화면을 한 번도 건드리지 않은 상태에서 얹은 히스토리 칸을
+   "건너뛸 칸"으로 표시한다(history manipulation intervention). 그래서 앱이
+   뜨자마자 얹으면 백키가 그 칸을 그냥 지나쳐 앱이 닫혀 버린다. 처음 손이
+   닿은 뒤에 얹어야 한다. */
+let guardOn=false, touched=false;
+function navGuard(){ try{ history.pushState({ig:1}, ""); guardOn=true; }catch(e){} }
+/* 종료 확인창이 떠 있는 동안에는 칸을 얹지 않는다. 그 상태에서 백키를
+   한 번 더 누르는 것이 앱을 실제로 닫는 유일한 길이기 때문이다. */
+function armGuard(){ if(touched && !guardOn && !document.getElementById("exitAsk")) navGuard(); }
+function onTouch(){ touched=true; armGuard(); }
 function askExit(){
   if($("#exitAsk")) return;
   const d=document.createElement("div");
   d.id="exitAsk"; d.className="modal";
   d.innerHTML='<div class="box" role="dialog" aria-modal="true">'
     + '<p><b>이거닷!!!</b> 앱을 종료하시겠어요?</p>'
+    + '<p style="font-size:12.5px; color:var(--muted); margin-top:-10px">백키를 한 번 더 눌러도 닫힙니다.</p>'
     + '<div class="row"><button class="btn" id="exitNo">취소</button>'
     + '<button class="btn primary" id="exitYes">종료</button></div></div>';
   document.body.appendChild(d);
-  d.addEventListener("click", function(ev){ if(ev.target===d) closeExit(); });
+  d.addEventListener("click", function(ev){ if(ev.target===d){ closeExit(); navGuard(); } });
   const n=$("#exitNo"); if(n) n.focus();
 }
 function closeExit(){ const d=$("#exitAsk"); if(d) d.remove(); }
 let exiting=false;
+/* 웹 페이지는 스스로 앱 창을 닫지 못한다. 홈 화면 앱이 닫히는 건 히스토리
+   첫 칸에서 시스템 백키가 눌렸을 때뿐이다. 확인창을 띄울 때 칸을 얹지 않는
+   이유가 그것이고, 여기서는 닫기를 한 번 시도해 보고 안 되면 백키를 한 번 더
+   누르라고 알려 준다. */
 function doExit(){
   closeExit();
-  exiting=true;                       /* 나가는 중에는 백키를 붙잡지 않는다 */
-  try{ history.back(); }catch(e){}    /* 얹어 둔 칸을 뺀다 */
-  setTimeout(function(){ try{ history.back(); }catch(e){} }, 60);  /* 첫 칸에서 앱 밖으로 */
-  setTimeout(function(){ try{ window.close(); }catch(e){} }, 500);
-  setTimeout(function(){ exiting=false; navGuard(); toast("닫히지 않으면 홈 버튼으로 나가 주세요."); }, 1000);
+  exiting=true;
+  try{ window.close(); }catch(e){}
+  setTimeout(function(){
+    exiting=false;
+    if(document.body) toast("백키를 한 번 더 누르면 닫혀요.");
+  }, 350);
 }
 window.addEventListener("popstate", function(){
+  guardOn=false;
   if(exiting) return;
-  navGuard();
-  if($("#exitAsk")){ closeExit(); return; }       /* 확인창이 떠 있으면 창만 닫는다 */
   const view=document.body.dataset.view;
-  if(view==="play"){ go(backTo||"lib"); return; } /* 영상 보는 중이면 앱 안의 ← 와 같게 */
-  if(view!=="lib"){ go("lib"); return; }          /* 오늘 연습·백업에서는 보관함으로 */
-  askExit();
+  if(view==="play"){ navGuard(); go(backTo||"lib"); return; }  /* 앱 안의 ← 와 같게 */
+  if(view!=="lib"){ navGuard(); go("lib"); return; }           /* 오늘 연습·백업 → 보관함 */
+  askExit();   /* 칸을 얹지 않는다 — 여기서 한 번 더 누르면 앱이 닫힌다 */
 });
-navGuard();
+["pointerdown","mousedown","touchstart","click","keydown"].forEach(function(ev){
+  document.addEventListener(ev, onTouch, true);
+});
 
 /* 꾹 누르기: 손가락/마우스를 떼거나 창을 벗어나면 멈춘다 */
 document.addEventListener("pointerdown", function(e){
@@ -1714,7 +1747,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0523";
+const APP_VERSION = "2026-12-10-0533";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

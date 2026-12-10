@@ -348,6 +348,10 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
   <!-- ░░ 백업 ░░ -->
   <section class="pane-backup" hidden aria-label="백업">
     <div class="card pad" style="margin-bottom:14px">
+      <div class="sec-h"><h2>버전</h2><span class="hint">안 바뀌는 것 같을 때</span></div>
+      <div id="verBody" style="display:flex; flex-direction:column; gap:10px; align-items:flex-start"></div>
+    </div>
+    <div class="card pad" style="margin-bottom:14px">
       <div class="sec-h"><h2>홈 화면에 앱으로 추가</h2><span class="hint">주소창 없이 앱처럼</span></div>
       <div id="installBody" style="display:flex; flex-direction:column; gap:10px"></div>
     </div>
@@ -819,7 +823,7 @@ function go(view){
   $(".pane-practice").hidden = view!=="practice";
   $(".pane-backup").hidden = view!=="backup";
   if(view==="practice") renderQueue();
-  if(view==="backup") $("#ioBox").value=JSON.stringify(S,null,1);
+  if(view==="backup"){ $("#ioBox").value=JSON.stringify(S,null,1); showVersions(); }
   save();
   window.scrollTo(0,0);
 }
@@ -1010,6 +1014,7 @@ document.addEventListener("click", function(e){
     case "btnWake": toggleWake(t); break;
     case "btnInstall": case "btnInstall2": doInstall(); break;
     case "btnUpd": applyUpdate(); break;
+    case "btnHard": hardReload(); break;
     case "btnCopy":
       navigator.clipboard.writeText($("#ioBox").value).then(()=>toast("복사했어요. 메모앱에 붙여넣어 보관하세요.")).catch(()=>toast("복사가 막혔어요. 글상자를 직접 선택해 복사해 주세요."));
       break;
@@ -1131,7 +1136,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0235";
+const APP_VERSION = "2026-12-10-0241";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */
@@ -1167,7 +1172,36 @@ async function applyUpdate(){
       if(r) await r.update();
     }
   }catch(e){}
-  location.reload();
+  // 같은 주소로 다시 부르면 브라우저가 캐시(max-age)를 줄 수 있다. 주소를 바꿔 확실히 새로 받는다.
+  location.replace(location.pathname + "?u=" + Date.now() + (location.hash||""));
+}
+
+/* 그래도 안 바뀔 때의 최후 수단: 캐시와 서비스 워커를 통째로 버리고 새로 받는다 */
+async function hardReload(){
+  try{ if(window.caches){ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); } }catch(e){}
+  try{
+    if(navigator.serviceWorker){
+      const rs=await navigator.serviceWorker.getRegistrations();
+      await Promise.all(rs.map(r=>r.unregister()));
+    }
+  }catch(e){}
+  location.replace(location.pathname + "?u=" + Date.now());
+}
+
+/* 지금 돌고 있는 버전과 서버 버전을 그대로 보여 준다 */
+async function showVersions(){
+  const el=$("#verBody"); if(!el) return;
+  el.innerHTML='<p class="installnote">이 앱: <b>'+esc(APP_VERSION)+'</b><br>서버: 확인 중…</p>';
+  let server=null, note="";
+  try{
+    const r=await fetch("./version.txt?t="+Date.now(), {cache:"no-store"});
+    if(r && r.ok) server=(await r.text()).trim();
+  }catch(e){}
+  if(!server) note="서버 버전을 읽을 수 없습니다. 오프라인이거나 파일을 직접 연 경우입니다.";
+  else if(server===APP_VERSION) note="최신입니다.";
+  else note="서버에 새 버전이 있습니다. 아래 버튼을 누르세요.";
+  el.innerHTML='<p class="installnote">이 앱: <b>'+esc(APP_VERSION)+'</b><br>서버: <b>'+esc(server||"알 수 없음")+'</b><br>'+esc(note)+'</p>'
+    + '<button class="btn sm" id="btnHard">강제로 새로 받기</button>';
 }
 document.addEventListener("visibilitychange", function(){
   if(document.visibilityState==="visible"){ checkUpdate(); netState(); }
@@ -1183,6 +1217,9 @@ function fromHash(){
   return false;
 }
 window.addEventListener("hashchange", fromHash);
+
+/* 적용 뒤 주소에 남은 ?u= 는 치운다 */
+if(location.search){ try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} }
 
 /* ───────── 시작 ───────── */
 renderCats(); renderList(); renderPlayer(); renderQueue();

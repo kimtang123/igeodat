@@ -51,6 +51,7 @@
   color-scheme: dark;
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 html,body{height:100%}
 body{
   margin:0; background:var(--bg); color:var(--ink);
@@ -1141,7 +1142,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0245";
+const APP_VERSION = "2026-12-10-0249";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

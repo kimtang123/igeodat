@@ -149,9 +149,7 @@ body[data-view="backup"] .pane-list{display:none}
 
 /* ── 담기 바 ── */
 .catch{display:flex; flex-direction:column; gap:10px}
-#catchBody{display:flex; flex-direction:column; gap:10px}
 .addopen{width:100%; display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; font-size:15px}
-.catch.shut{padding:0; background:transparent; border-color:transparent; box-shadow:none}
 .sec-h .xbtn{margin-left:8px; align-self:center; min-height:32px; min-width:32px; padding:4px}
 .catch .row{display:flex; gap:8px}
 input[type=text], input[type=url], input[type=number], select, textarea{
@@ -393,6 +391,10 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 .modal p{margin:0 0 16px; font-size:15px; line-height:1.5}
 .modal .row{display:flex; gap:8px}
 .modal .row .btn{flex:1; justify-content:center}
+#catchModal{overflow-y:auto}
+#catchModal .box{width:min(420px,100%); padding:16px 16px 18px}
+#catchModal .row{display:flex; gap:8px}
+body.modalon{overflow:hidden}
 .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 </style>
 </head>
@@ -417,30 +419,7 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 <main class="app">
   <!-- ░░ 보관함 ░░ -->
   <section class="pane-list" aria-label="보관함">
-    <div class="card pad catch">
-      <button class="btn primary addopen" id="btnCatch">＋ 영상 담기</button>
-      <div id="catchBody" hidden>
-        <div class="sec-h" style="margin-bottom:0">
-          <h2>영상 담기</h2><span class="hint">롱폼 · 숏츠 둘 다</span>
-          <button class="btn icon sm ghost xbtn" id="btnCatchX" title="닫기" aria-label="영상 담기 닫기">✕</button>
-        </div>
-        <div class="row">
-          <input type="text" id="inUrl" placeholder="영상링크 붙여넣기" inputmode="url" autocomplete="off" style="flex:1; min-width:0">
-          <button class="btn" id="btnPaste" style="flex:0 0 auto">붙여넣기</button>
-        </div>
-        <input type="text" id="inPoint" placeholder="핵심 한 줄 (연습장에서 이것만 보고 치면 됨)">
-        <div class="row">
-          <select id="inCat" aria-label="카테고리"></select>
-          <button class="btn primary" id="btnAdd">담기</button>
-        </div>
-        <div class="row">
-          <label class="btn" for="localFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">📹 폰에 있는 영상</label>
-          <label class="btn" for="camFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">🎥 지금 찍기</label>
-          <input type="file" id="localFile" accept="video/*" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
-          <input type="file" id="camFile" accept="video/*" capture="environment" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
-        </div>
-      </div>
-    </div>
+    <button class="btn primary addopen" id="btnCatch">＋ 영상 담기</button>
 
     <div class="card pad" style="margin-top:14px">
       <div class="sec-h"><h2>카테고리</h2><span class="hint" id="filtHint"></span></div>
@@ -501,6 +480,29 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
   </section>
 </main>
 
+<div class="modal" id="catchModal" hidden>
+  <div class="box catch" role="dialog" aria-modal="true" aria-label="영상 담기">
+    <div class="sec-h" style="margin-bottom:0">
+      <h2>영상 담기</h2><span class="hint">롱폼 · 숏츠 둘 다</span>
+      <button class="btn icon sm ghost xbtn" id="btnCatchX" title="닫기" aria-label="영상 담기 닫기">✕</button>
+    </div>
+        <div class="row">
+          <input type="text" id="inUrl" placeholder="영상링크 붙여넣기" inputmode="url" autocomplete="off" style="flex:1; min-width:0">
+          <button class="btn" id="btnPaste" style="flex:0 0 auto">붙여넣기</button>
+        </div>
+        <input type="text" id="inPoint" placeholder="핵심 한 줄 (연습장에서 이것만 보고 치면 됨)">
+        <div class="row">
+          <select id="inCat" aria-label="카테고리"></select>
+          <button class="btn primary" id="btnAdd">담기</button>
+        </div>
+        <div class="row">
+          <label class="btn" for="localFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">📹 폰에 있는 영상</label>
+          <label class="btn" for="camFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">🎥 지금 찍기</label>
+          <input type="file" id="localFile" accept="video/*" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
+          <input type="file" id="camFile" accept="video/*" capture="environment" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
+        </div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 "use strict";
@@ -1009,13 +1011,13 @@ const SORTS=[
 ];
 const SRCS=[{k:"all",t:"전체"},{k:"yt",t:"유튜브"},{k:"mine",t:"내 영상"}];
 function sorter(k){ const o=SORTS.filter(x=>x.k===k)[0] || SORTS[0]; return o.f; }
-/* 영상 담기 칸 — 평소에는 접어 두고 버튼으로 연다.
-   보관함은 담아 둔 영상을 꺼내 보는 곳이라, 목록이 먼저 보이는 편이 낫다. */
+/* 영상 담기 — 목록 위에 띄우고 담으면 닫는다.
+   칸을 펼치면 목록이 아래로 밀려서, 보관함을 열 때마다 영상 위치가 달라진다. */
+function catchOpen(){ const m=$("#catchModal"); return !!m && !m.hidden; }
 function setCatch(on){
-  const body=$("#catchBody"), btn=$("#btnCatch"), card=document.querySelector(".catch");
-  if(!body||!btn) return;
-  body.hidden=!on; btn.hidden=!!on;
-  if(card) card.classList.toggle("shut", !on);
+  const m=$("#catchModal"); if(!m) return;
+  m.hidden=!on;
+  document.body.classList.toggle("modalon", !!on);
 }
 
 /* 보기 줄 — 유튜브 영상과 내 영상을 갈라 본다.
@@ -1093,7 +1095,7 @@ function onboardHTML(){
   return '<div class="card onboard" style="box-shadow:none; margin-top:4px">'
   + '<h3 style="font-size:15px">세 번만 하면 끝</h3>'
   + '<ol>'
-  + '<li><span class="n">1</span><span>유튜브에서 "이거다" 싶은 영상이 나오면 <b>공유 → 링크 복사</b>. 앱에서 <b>붙여넣기 → 담기</b>. 제목은 유튜브에서 알아서 가져옵니다. <b>핵심 한 줄</b>만 적어 두면 나중에 찾을 때 제목보다 훨씬 쓸모 있습니다.</span></li>'
+  + '<li><span class="n">1</span><span>유튜브에서 "이거다" 싶은 영상이 나오면 <b>공유 → 링크 복사</b>. 앱에서 <b>＋ 영상 담기 → 붙여넣기 → 담기</b>. 제목은 유튜브에서 알아서 가져옵니다. <b>핵심 한 줄</b>만 적어 두면 나중에 찾을 때 제목보다 훨씬 쓸모 있습니다.</span></li>'
   + '<li><span class="n">2</span><span>집에서 영상을 열어 <b>A-B 구간 반복</b>으로 핵심 동작만 잘라 두고, 중요한 순간은 <b>🔖 북마크</b>로 찍어 둡니다.</span></li>'
   + '<li><span class="n">3</span><span>연습장 가기 전에 <b>＋</b>로 오늘 볼 영상 3개만 큐에 담고, 치기 전엔 <b>연습 전 코멘트</b>, 치고 나서는 <b>연습 후 코멘트</b>와 효과 평가를 남기세요.</span></li>'
   + '</ol>'
@@ -1220,11 +1222,17 @@ function setFull(on){
   }
   if(was!==on){ setTimeout(function(){ fitCanvas(); redraw(); }, 140); setTimeout(function(){ fitCanvas(); redraw(); }, 500); }
 }
+document.addEventListener("click", function(e){
+  const m=$("#catchModal");
+  if(m && !m.hidden && e.target===m) setCatch(false);   /* 바깥을 누르면 닫는다 */
+});
 document.addEventListener("fullscreenchange", function(){
   if(!document.fullscreenElement && nativeFull && isFull()){ nativeFull=false; setFull(false); }
 });
 document.addEventListener("keydown", function(e){
-  if(e.key==="Escape" && isFull()){ setFull(false); }
+  if(e.key!=="Escape") return;
+  if(catchOpen()){ setCatch(false); return; }
+  if(isFull()) setFull(false);
 });
 
 function renderPane(){
@@ -1400,7 +1408,9 @@ function askNewCat(cb){
   const row=document.createElement("div");
   row.id="newCatRow"; row.className="ctrl-row"; row.style.marginTop="10px";
   row.innerHTML='<input type="text" id="newCatIn" placeholder="새 카테고리 이름 — 예: 벙커" style="flex:1"><button class="btn primary sm" id="newCatOk">만들기</button><button class="btn ghost sm" id="newCatNo">취소</button>';
-  $("#catChips").after(row);
+  /* 담기 창이 떠 있으면 그 안에 붙여야 보인다 */
+  const host = catchOpen() ? $("#inCat").closest(".row") : $("#catChips");
+  (host || $("#catChips")).after(row);
   const inp=$("#newCatIn"); inp.focus();
   const ok=()=>{
     const n=inp.value.trim();
@@ -1828,7 +1838,8 @@ function closeExit(){ const d=$("#exitAsk"); if(d) d.remove(); }
 function stayHere(){ closeExit(); unarmExit(); }
 window.addEventListener("popstate", function(){
   guardOn=false;
-  if(isFull()){ navGuard(); setFull(false); return; }   /* 전슴화면에서는 원래 화면으로만 돌아온다 */
+  if(catchOpen()){ navGuard(); setCatch(false); return; }  /* 담기 창만 닫는다 */
+  if(isFull()){ navGuard(); setFull(false); return; }      /* 전체화면에서는 원래 화면으로만 돌아온다 */
   const view=document.body.dataset.view;
   if(view==="play"){ navGuard(); go(backTo||"lib"); return; }  /* 앱 안의 ← 와 같게 */
   if(view!=="lib"){ navGuard(); go("lib"); return; }           /* 오늘 연습·백업 → 보관함 */
@@ -1937,7 +1948,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0521";
+const APP_VERSION = "2026-12-11-0554";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */
@@ -2053,7 +2064,6 @@ window.addEventListener("hashchange", fromHash);
 if(location.search){ try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} }
 
 /* ───────── 시작 ───────── */
-setCatch(!S.vids.length);   /* 아직 담은 게 없으면 열어 두고, 하나라도 있으면 접어 둔다 */
 renderCats(); renderSort(); renderList(); renderPlayer(); renderQueue();
 if(!fromHash()) go(S.tab==="play"?"lib":S.tab);
 netState(); showInstall(); checkUpdate();

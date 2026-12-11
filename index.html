@@ -395,14 +395,6 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 #catchModal .box{width:min(420px,100%); padding:16px 16px 18px}
 #catchModal .row{display:flex; gap:8px}
 body.modalon{overflow:hidden}
-
-/* 최근 앱(│││) 목록의 미리보기에 내용이 남지 않도록, 화면을 떠나는 순간 덮는다.
-   안드로이드가 미리보기를 찍는 시점이 기기마다 달라서 100% 보장되지는 않는다. */
-#privCover{
-  position:fixed; inset:0; z-index:9999; background:var(--bg);
-  display:flex; align-items:center; justify-content:center;
-}
-#privCover .logo{font-size:34px}
 .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 </style>
 </head>
@@ -487,9 +479,6 @@ body.modalon{overflow:hidden}
     </div>
   </section>
 </main>
-
-<!-- 최근 앱 화면 가림막 — 앱이 뒤로 물러나는 순간 덮는다 -->
-<div id="privCover" hidden aria-hidden="true"><div class="logo">이거<em>닷!!!</em></div></div>
 
 <div class="modal" id="catchModal" hidden>
   <div class="box catch" role="dialog" aria-modal="true" aria-label="영상 담기">
@@ -1237,20 +1226,6 @@ document.addEventListener("click", function(e){
   const m=$("#catchModal");
   if(m && !m.hidden && e.target===m) setCatch(false);   /* 바깥을 누르면 닫는다 */
 });
-/* ── 최근 앱 미리보기 가림막 ──
-   FLAG_SECURE 는 네이티브 창에만 걸 수 있어서 웹앱은 쓸 수 없다.
-   대신 화면이 숨겨지는 순간 가림막을 덮어, 미리보기에 로고만 남기를 노린다.
-   창 blur 는 쓰지 않는다 — 유튜브 iframe 을 누르면 blur 가 나서 보는 중에 덮인다. */
-function privCover(on){
-  const el=document.getElementById("privCover");
-  if(el) el.hidden=!on;
-}
-document.addEventListener("visibilitychange", function(){ privCover(document.hidden); });
-window.addEventListener("pagehide", function(){ privCover(true); });
-window.addEventListener("pageshow", function(){ privCover(false); });
-if("onfreeze" in document){ document.addEventListener("freeze", function(){ privCover(true); }); }
-if("onresume" in document){ document.addEventListener("resume", function(){ privCover(false); }); }
-
 document.addEventListener("fullscreenchange", function(){
   if(!document.fullscreenElement && nativeFull && isFull()){ nativeFull=false; setFull(false); }
 });
@@ -1973,7 +1948,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0809";
+const APP_VERSION = "2026-12-11-0813";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

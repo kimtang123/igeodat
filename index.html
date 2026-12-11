@@ -383,8 +383,10 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
         <button class="btn primary" id="btnAdd">담기</button>
       </div>
       <div class="row">
-        <label class="btn" for="localFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">📹 폰에 있는 영상 담기</label>
+        <label class="btn" for="localFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">📹 폰에 있는 영상</label>
+        <label class="btn" for="camFile" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px">🎥 지금 찍기</label>
         <input type="file" id="localFile" accept="video/*" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
+        <input type="file" id="camFile" accept="video/*" capture="environment" style="position:absolute; width:1px; height:1px; opacity:0; pointer-events:none">
       </div>
     </div>
 
@@ -1342,7 +1344,11 @@ function addVideo(){
 
 /* ───────── 폰에 있는 영상 담기 ───────── */
 const thumbURL={};
-async function addLocal(file){
+function camName(){
+  const d=new Date(), z=n=>String(n).padStart(2,"0");
+  return "스윙 "+(d.getMonth()+1)+"/"+d.getDate()+" "+z(d.getHours())+":"+z(d.getMinutes());
+}
+async function addLocal(file, fromCam){
   if(!file) return;
   const okType = /^video\//.test(file.type||"") || /\.(mp4|m4v|mov|webm|ogv|avi|mkv)$/i.test(file.name||"");
   if(!okType){ toast("영상 파일이 아니에요."); return; }
@@ -1361,7 +1367,7 @@ async function addLocal(file){
   }
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   let cat=$("#inCat").value; if(cat==="__new") cat=S.cats[0];
-  const base=(file.name||"내 영상").replace(/\.[^.]+$/,"");
+  const base = fromCam ? camName() : (file.name||"내 영상").replace(/\.[^.]+$/,"");
   const v={
     id:id, src:"local", vid:null, kind: (meta.h>meta.w ? "short":"long"), start:0,
     title: (base || "내 영상"),
@@ -1373,7 +1379,7 @@ async function addLocal(file){
   S.vids.push(v); save();
   $("#inPoint").value="";
   renderCats(); renderList();
-  toast("담았어요. 유튜브 영상과 똑같이 쓸 수 있어요.");
+  toast(fromCam ? "찍은 영상을 담았어요." : "담았어요. 유튜브 영상과 똑같이 쓸 수 있어요.");
   openVideo(v.id);
 }
 let thumbQ=[], thumbBusy=false; const thumbFail={};
@@ -1604,7 +1610,11 @@ $("#inSearch").addEventListener("input", renderList);
 $("#inCat").addEventListener("change", function(){ if(this.value==="__new") askNewCat(n=>{ $("#inCat").value=n; }); });
 document.addEventListener("change", function(e){
   if(e.target.id==="catEdit"){ const v=V(curId); if(v){ v.cat=e.target.value; save(); renderCats(); renderList(); const h=document.querySelector(".phead .sub"); if(h) renderPlayerHead(); } }
-  if(e.target.id==="localFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) addLocal(f); }
+  if(e.target.id==="localFile" || e.target.id==="camFile"){
+    const cam = e.target.id==="camFile";
+    const f=e.target.files&&e.target.files[0]; e.target.value="";
+    if(f) addLocal(f, cam);
+  }
 });
 function renderPlayerHead(){ const v=V(curId); const h=document.querySelector(".phead .sub"); if(!v||!h) return;
   h.innerHTML=esc(v.cat||"미분류")+" · "+(isLocal(v)?"내 영상":'<a href="'+esc(ytLink(v,cur))+'" target="_blank" rel="noopener" style="color:var(--accent)">유튜브 원본</a>'); }
@@ -1770,7 +1780,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0407";
+const APP_VERSION = "2026-12-11-0433";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

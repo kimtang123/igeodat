@@ -209,6 +209,7 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
   position:absolute; left:4px; top:4px; background:rgba(0,0,0,.7); color:#fff;
   font-size:10px; font-weight:700; padding:2px 6px; border-radius:5px; letter-spacing:.3px;
 }
+.thumb .kind.mine{background:var(--accent-fill); color:var(--on-accent)}
 .vcard .t{font-weight:600; font-size:14.5px; display:block; margin-bottom:3px}
 .vcard .pt{font-size:13px; color:var(--muted); display:block}
 .vcard .meta{display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; align-items:center}
@@ -435,6 +436,7 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
       <div class="sec-h"><h2>카테고리</h2><span class="hint" id="filtHint"></span></div>
       <div class="chips" id="catChips"></div>
       <div style="margin-top:10px"><input type="text" id="inSearch" placeholder="제목 · 핵심 · 코멘트 검색"></div>
+      <div class="sortrow srcrow" id="srcRow" hidden></div>
       <div class="sortrow" id="sortRow"></div>
       <div class="vlist" id="vlist"></div>
     </div>
@@ -509,6 +511,7 @@ function load(){
   if(!Array.isArray(s.sessions)) s.sessions=[];
   if(typeof s.tab!=="string") s.tab="lib";
   if(typeof s.sort!=="string") s.sort="added";   /* 값이 이상하면 sorter() 가 담은 순으로 돌린다 */
+  if(typeof s.srcf!=="string") s.srcf="all";    /* 보기: 전체 / 유튜브 / 내 영상 */
   s.vids.forEach(v=>{
     v.bookmarks=Array.isArray(v.bookmarks)?v.bookmarks:[];
     v.notes=Array.isArray(v.notes)?v.notes:[];
@@ -994,7 +997,20 @@ const SORTS=[
   {k:"seen",  t:"최근시청", f:(a,b)=> (b.lastAt||b.addedAt||"").localeCompare(a.lastAt||a.addedAt||"")},
   {k:"title", t:"가나다",   f:(a,b)=> (a.title||"").localeCompare(b.title||"", "ko")}
 ];
+const SRCS=[{k:"all",t:"전체"},{k:"yt",t:"유튜브"},{k:"mine",t:"내 영상"}];
 function sorter(k){ const o=SORTS.filter(x=>x.k===k)[0] || SORTS[0]; return o.f; }
+/* 보기 줄 — 유튜브 영상과 내 영상을 갈라 본다.
+   카테고리·검색과는 따로 도는 축이라 겹쳐서 쓴다. 한 쪽밖에 없으면 줄 자체를 숨긴다. */
+function renderSrc(base){
+  const el=$("#srcRow"); if(!el) return;
+  if(!SRCS.some(o=>o.k===S.srcf)) S.srcf="all";
+  if(!base){ el.hidden=true; el.innerHTML=""; return; }
+  const mine=base.filter(isLocal).length, yt=base.length-mine;
+  const n={all:base.length, yt:yt, mine:mine};
+  el.hidden=false;
+  el.innerHTML='<span class="lb">보기</span>'
+    + SRCS.map(o=>'<button data-src="'+o.k+'" aria-pressed="'+(S.srcf===o.k)+'">'+esc(o.t)+' '+n[o.k]+'</button>').join("");
+}
 function renderSort(){
   const el=$("#sortRow"); if(!el) return;
   if(!SORTS.some(o=>o.k===S.sort)) S.sort="added";   /* 없어진 정렬이 저장돼 있던 경우 */
@@ -1008,6 +1024,14 @@ function renderList(){
   else if(filtCat==="__due") list=list.filter(isDue);
   else if(filtCat!=="__all") list=list.filter(v=>v.cat===filtCat);
   list=list.filter(v=>matches(v,q));
+
+  /* 보기(유튜브 / 내 영상) — 개수는 지금 카테고리·검색 안에서 세어야 눌렀을 때 빈 체가 안 된다 */
+  const bothKinds = S.vids.some(isLocal) && S.vids.some(v=>!isLocal(v));
+  if(!bothKinds && S.srcf!=="all"){ S.srcf="all"; save(); }   /* 줄이 숨었는데 골라 둔 값이 남아 있으면 다음에 놀란다 */
+  renderSrc(bothKinds ? list : null);
+  if(bothKinds && S.srcf==="yt")   list=list.filter(v=>!isLocal(v));
+  if(bothKinds && S.srcf==="mine") list=list.filter(isLocal);
+
   $("#filtHint").textContent = list.length ? list.length+"개" : "";
 
   if(!S.vids.length){ $("#vlist").innerHTML = onboardHTML(); return; }
@@ -1023,7 +1047,7 @@ function renderList(){
             ? '<img data-thumb="'+esc(v.id)+'" alt="" onerror="this.style.display=&quot;none&quot;">'
             : '<img src="https://i.ytimg.com/vi/'+esc(v.vid)+'/mqdefault.jpg" alt="" loading="lazy" onerror="this.style.display=&quot;none&quot;">')
       +     '<span class="ph">'+(isLocal(v)?"내 영상":(v.kind==="short"?"숏츠":"영상"))+(isLocal(v)?"":'<br>'+esc(v.vid))+'</span>'
-      +     '<span class="kind">'+(isLocal(v)?"내 영상":(v.kind==="short"?"SHORTS":"LONG"))+'</span>'
+      +     '<span class="kind'+(isLocal(v)?" mine":"")+'">'+(isLocal(v)?"내 영상":(v.kind==="short"?"SHORTS":"LONG"))+'</span>'
       +   '</span>'
       +   '<span>'
       +     '<span class="t">'+esc(v.title||"제목 없음")+'</span>'
@@ -1520,11 +1544,12 @@ function wireMy(){
 /* ───────── 이벤트 ───────── */
 let pending={};
 document.addEventListener("click", function(e){
-  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],[data-sort],[data-del],button[id]");
+  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],[data-sort],[data-src],[data-del],button[id]");
   if(!t) return;
   const d=t.dataset, id=t.id, v=V(curId);
 
   if(d.sort){ S.sort=d.sort; save(); renderSort(); renderList(); return; }
+  if(d.src){ S.srcf=d.src; save(); renderList(); return; }
   if(d.ptab){ ptab=d.ptab; renderPane(); return; }
   if(d.locdel){
     const w=V(d.locdel); if(!w) return;
@@ -1889,7 +1914,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0447";
+const APP_VERSION = "2026-12-11-0507";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

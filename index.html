@@ -162,6 +162,14 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .danger{color:var(--bad)}
 
 /* ── 칩 ── */
+/* ── 정렬 ── */
+.sortrow{display:flex; gap:6px; align-items:center; margin-top:9px; flex-wrap:wrap}
+.sortrow .lb{font-size:12px; color:var(--muted); margin-right:2px}
+.sortrow button{
+  font-size:12.5px; padding:5px 10px; border-radius:999px; cursor:pointer;
+  border:1px solid var(--line); background:var(--surface-2); color:var(--muted);
+}
+.sortrow button[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:700}
 .chips{display:flex; flex-wrap:wrap; gap:6px}
 .chip{
   border:1px solid var(--line); background:var(--surface-2); color:var(--muted);
@@ -384,6 +392,7 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
       <div class="sec-h"><h2>카테고리</h2><span class="hint" id="filtHint"></span></div>
       <div class="chips" id="catChips"></div>
       <div style="margin-top:10px"><input type="text" id="inSearch" placeholder="제목 · 핵심 · 코멘트 검색"></div>
+      <div class="sortrow" id="sortRow"></div>
       <div class="vlist" id="vlist"></div>
     </div>
   </section>
@@ -456,6 +465,7 @@ function load(){
   if(!Array.isArray(s.queue)) s.queue=[];
   if(!Array.isArray(s.sessions)) s.sessions=[];
   if(typeof s.tab!=="string") s.tab="lib";
+  if(typeof s.sort!=="string") s.sort="added";   /* 값이 이상하면 sorter() 가 담은 순으로 돌린다 */
   s.vids.forEach(v=>{
     v.bookmarks=Array.isArray(v.bookmarks)?v.bookmarks:[];
     v.notes=Array.isArray(v.notes)?v.notes:[];
@@ -935,10 +945,22 @@ function matches(v,q){
   q=q.toLowerCase();
   return [v.title,v.point,v.cat,(v.src==="local"?"내영상 내 영상 폰":"유튜브")].concat(v.notes.map(n=>n.text)).join(" ").toLowerCase().indexOf(q)>=0;
 }
+/* 정렬 — 고른 것은 기억해 둔다 */
+const SORTS=[
+  {k:"added", t:"담은 순",  f:(a,b)=> (b.addedAt||"").localeCompare(a.addedAt||"")},
+  {k:"seen",  t:"본 순",    f:(a,b)=> (b.lastAt||b.addedAt||"").localeCompare(a.lastAt||a.addedAt||"")},
+  {k:"stale", t:"오래 안 본 순", f:(a,b)=> (a.lastAt||a.addedAt||"").localeCompare(b.lastAt||b.addedAt||"")},
+  {k:"title", t:"가나다",   f:(a,b)=> (a.title||"").localeCompare(b.title||"", "ko")}
+];
+function sorter(k){ const o=SORTS.filter(x=>x.k===k)[0] || SORTS[0]; return o.f; }
+function renderSort(){
+  const el=$("#sortRow"); if(!el) return;
+  el.innerHTML='<span class="lb">정렬</span>'
+    + SORTS.map(o=>'<button data-sort="'+o.k+'" aria-pressed="'+(S.sort===o.k)+'">'+esc(o.t)+'</button>').join("");
+}
 function renderList(){
   const q=$("#inSearch").value.trim();
-  /* 최근에 담은 영상이 맨 위 */
-  let list=S.vids.slice().sort((a,b)=> (b.addedAt||"").localeCompare(a.addedAt||""));
+  let list=S.vids.slice().sort(sorter(S.sort));
   if(filtCat==="__hit") list=list.filter(v=>v.effect===3);
   else if(filtCat==="__due") list=list.filter(isDue);
   else if(filtCat!=="__all") list=list.filter(v=>v.cat===filtCat);
@@ -1404,10 +1426,11 @@ function wireMy(){
 /* ───────── 이벤트 ───────── */
 let pending={};
 document.addEventListener("click", function(e){
-  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],button[id]");
+  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],[data-sort],button[id]");
   if(!t) return;
   const d=t.dataset, id=t.id, v=V(curId);
 
+  if(d.sort){ S.sort=d.sort; save(); renderSort(); renderList(); return; }
   if(d.ptab){ ptab=d.ptab; renderPane(); return; }
   if(d.locdel){
     const w=V(d.locdel); if(!w) return;
@@ -1563,7 +1586,7 @@ document.addEventListener("click", function(e){
         localStorage.setItem(KEY, JSON.stringify(o));
         S=load();
         curId=null; filtCat="__all";
-        renderCats(); renderList(); renderPlayer(); renderQueue();
+        renderCats(); renderSort(); renderList(); renderPlayer(); renderQueue();
         toast("불러왔어요. 영상 "+S.vids.length+"개.");
       }catch(err){ toast("형식이 맞지 않아요. 백업한 내용 전체를 붙여넣어 주세요."); }
       break;
@@ -1747,7 +1770,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0133";
+const APP_VERSION = "2026-12-11-0217";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */
@@ -1863,7 +1886,7 @@ window.addEventListener("hashchange", fromHash);
 if(location.search){ try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} }
 
 /* ───────── 시작 ───────── */
-renderCats(); renderList(); renderPlayer(); renderQueue();
+renderCats(); renderSort(); renderList(); renderPlayer(); renderQueue();
 if(!fromHash()) go(S.tab==="play"?"lib":S.tab);
 netState(); showInstall(); checkUpdate();
 </script>

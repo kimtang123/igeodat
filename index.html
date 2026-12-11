@@ -69,12 +69,14 @@ header.top{
   position:sticky; top:0; z-index:30; background:var(--surface);
   border-bottom:1px solid var(--line);
   padding:calc(10px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-left)) 10px max(14px,env(safe-area-inset-right));
-  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  display:flex; flex-direction:column; align-items:stretch; gap:3px;
 }
+.hrow{display:flex; align-items:center; gap:10px; min-width:0}
+.hrow2{display:flex; align-items:center; gap:8px; min-width:0}
 .logo{font-family:"Black Han Sans",sans-serif; font-size:23px; letter-spacing:-.5px; color:var(--ink); white-space:nowrap}
 .logo em{font-style:normal; color:var(--accent)}
-.tagline{font-size:12px; color:var(--muted); margin-left:-4px}
-.tabs{display:flex; gap:6px; margin-left:auto}
+.tagline{font-size:12px; color:var(--muted); flex:1; min-width:0}
+.tabs{display:flex; gap:6px; margin-left:auto; flex:0 0 auto}
 .tab{
   border:1px solid var(--line); background:var(--surface-2); color:var(--muted);
   padding:8px 13px; border-radius:999px; font-size:13.5px; font-weight:600; min-height:38px;
@@ -82,6 +84,12 @@ header.top{
 .tab[aria-selected="true"]{background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent)}
 .tab .cnt{font-variant-numeric:tabular-nums; opacity:.75; margin-left:4px}
 .tab.install{border-color:var(--accent); color:var(--accent); background:transparent}
+.tab.install{flex:0 0 auto; min-height:32px; padding:5px 11px; font-size:12.5px}
+@media (max-width:430px){
+  .logo{font-size:20px}
+  .tab{padding:7px 10px; font-size:12.5px; min-height:35px}
+  .tagline{font-size:11.5px}
+}
 .offbar{
   background:color-mix(in srgb, var(--bad) 20%, var(--surface)); border-bottom:1px solid var(--bad);
   color:var(--ink); font-size:12.5px; font-weight:600; text-align:center;
@@ -180,6 +188,8 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 
 /* ── 영상 카드 ── */
 .vlist{display:flex; flex-direction:column; gap:10px; margin-top:12px}
+.vside{display:flex; flex-direction:column; gap:6px; justify-content:center; flex:0 0 auto}
+.vside .btn{min-height:38px}
 .vcard{
   display:grid; grid-template-columns:104px 1fr; gap:12px; align-items:start;
   background:var(--surface); border:1px solid var(--line); border-radius:13px;
@@ -238,6 +248,35 @@ body.inplayer .pmenu{overflow-y:auto}
   position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#000;
 }
 .flip .ratio iframe, .flip .ratio video{transform:scaleX(-1)}
+
+/* 전슴화면: 어린 어떤 크기도 영상이 주인, 조작 바만 아래에 걹쳨 둔다 */
+body.vfull{overflow:hidden}
+body.vfull header.top, body.vfull .updbar, body.vfull .offbar{display:none}
+body.vfull .app{padding:0; gap:0; max-width:none; grid-template-columns:1fr}
+body.vfull .pane-list, body.vfull .pane-practice, body.vfull .pane-backup{display:none !important}
+body.vfull .pane-play{display:block !important; position:static; height:100vh; height:100dvh}
+body.vfull #playerHost{height:100%}
+body.vfull #playerHost > .card{position:relative; height:100%; display:flex; flex-direction:column; border:0; border-radius:0; margin:0; background:#000}
+body.vfull .phead, body.vfull .pbody{display:none}
+body.vfull .stage{flex:1; min-height:0; border-radius:0}
+body.vfull .stage .ratio, body.vfull .stage.short .ratio{width:100%; height:100%; aspect-ratio:auto; max-width:none; margin:0}
+body.vfull .stage .ratio video{object-fit:contain}
+body.vfull .pfixed{
+  position:absolute; left:0; right:0; bottom:0; z-index:6; border:0;
+  background:linear-gradient(to top, rgba(0,0,0,.74), rgba(0,0,0,.26));
+  padding:8px max(12px,env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-right));
+}
+body.vfull .pfixed .tc{color:rgba(255,255,255,.82)}
+body.vfull .pfixed .tc b{color:#fff}
+body.vfull .transport .btn{background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.28); color:#fff}
+body.vfull .transport .btn.play{background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent)}
+body.vfull .transport .btn.holding{background:var(--accent-fill); border-color:var(--accent-fill); color:var(--on-accent)}
+#btnFullX{display:none}
+body.vfull #btnFullX{
+  display:inline-flex; position:absolute; z-index:7;
+  top:calc(9px + env(safe-area-inset-top)); right:calc(9px + env(safe-area-inset-right));
+  background:rgba(0,0,0,.52); border-color:rgba(255,255,255,.32); color:#fff;
+}
 canvas.draw{position:absolute; inset:0; width:100%; height:100%; touch-action:none; pointer-events:none; z-index:5}
 canvas.draw.on{pointer-events:auto; cursor:crosshair}
 .blocked{
@@ -354,16 +393,18 @@ canvas.draw.on{pointer-events:auto; cursor:crosshair}
 </head>
 <body data-view="lib">
 <header class="top">
-  <div>
+  <div class="hrow">
     <div class="logo">이거<em>닷!!!</em></div>
-    <div class="tagline">유튜브에서 "이거다" 싶었던 레슨, 연습장에서 바로</div>
+    <nav class="tabs" role="tablist" aria-label="화면">
+      <button class="tab" role="tab" data-go="lib" aria-selected="true">보관함<span class="cnt" id="cntLib"></span></button>
+      <button class="tab" role="tab" data-go="practice" aria-selected="false">오늘 연습<span class="cnt" id="cntQ"></span></button>
+      <button class="tab" role="tab" data-go="backup" aria-selected="false">백업</button>
+    </nav>
   </div>
-  <nav class="tabs" role="tablist" aria-label="화면">
-    <button class="tab" role="tab" data-go="lib" aria-selected="true">보관함<span class="cnt" id="cntLib"></span></button>
-    <button class="tab" role="tab" data-go="practice" aria-selected="false">오늘 연습<span class="cnt" id="cntQ"></span></button>
-    <button class="tab" role="tab" data-go="backup" aria-selected="false">백업</button>
+  <div class="hrow2">
+    <div class="tagline">유튜브에서 "이거다" 싶었던 레슨, 연습장에서 바로</div>
     <button class="tab install" id="btnInstall" hidden>⬇ 홈 화면에 추가</button>
-  </nav>
+  </div>
 </header>
 <div class="updbar" id="updBar" hidden>앱이 새 버전으로 바뀌었어요.<button id="btnUpd">지금 적용</button><button id="btnUpdX" aria-label="닫기" class="x">✕</button></div>
 <div class="offbar" id="offBar" hidden>오프라인입니다 — 저장해 둔 메모·북마크·카테고리는 그대로 보입니다. 유튜브 재생만 안 됩니다.</div>
@@ -997,7 +1038,10 @@ function renderList(){
       +     '</span>'
       +   '</span>'
       + '</button>'
-      + '<button class="btn icon" data-q="'+esc(v.id)+'" aria-pressed="'+inQ+'" title="오늘 연습 큐에 담기" style="align-self:center">'+(inQ?"✓":"＋")+'</button>'
+      + '<span class="vside">'
+      +   '<button class="btn icon" data-q="'+esc(v.id)+'" aria-pressed="'+inQ+'" title="오늘 연습 큐에 담기">'+(inQ?"✓":"＋")+'</button>'
+      +   '<button class="btn icon ghost danger" data-del="'+esc(v.id)+'" title="삭제">🗑</button>'
+      + '</span>'
       + '</div>';
   }).join("");
   fillLocalThumbs();
@@ -1055,6 +1099,7 @@ function renderPlayer(){
    +        '<a href="'+esc(ytLink(v, v.bookmarks.length?v.bookmarks[0].t:v.start))+'" target="_blank" rel="noopener">유튜브에서 열기</a></div>' : "")
    +   '</div>'
    + '</div>'
+   + '<button class="btn icon sm" id="btnFullX" title="전슴화면 끄기" aria-label="전슴화면 끄기">✕</button>'
 
    /* 제목 줄 */
    + '<div class="phead">'
@@ -1065,6 +1110,7 @@ function renderPlayer(){
    +       (isLocal(v) ? '내 영상' : '<a href="'+esc(ytLink(v,cur))+'" target="_blank" rel="noopener" style="color:var(--accent)">유튜브 원본</a>')
    +     '</div>'
    +   '</div>'
+   +   '<button class="btn icon sm" id="btnFull" title="전슴화면으로 보기" aria-label="전슴화면으로 보기">⛶</button>'
    +   '<button class="btn icon sm" id="btnDel" title="삭제">🗑</button>'
    + '</div>'
 
@@ -1096,6 +1142,48 @@ function renderPlayer(){
 }
 
 /* 왼쪽 메뉴에서 고른 칸만 다시 그린다. 플레이어는 건드리지 않으므로 재생이 끊기지 않는다. */
+/* ── 전슴화면 ──
+   연습장에서는 폰을 모든 화면으로 양보지 않으면 포인트가 안 보인다.
+   브라우저 전슴화면은 될 때만 쓰고, 업더라도 웹 속에서 영상이 화면을 다 사용하게 만들어 둔다. */
+let nativeFull=false, oriLocked=false;
+function isFull(){ return document.body.classList.contains("vfull"); }
+function setFull(on){
+  on=!!on;
+  const was=isFull();
+  document.body.classList.toggle("vfull", on);
+  const fb=$("#btnFull"); if(fb) fb.setAttribute("aria-pressed", String(on));
+  const v=V(curId);
+  if(on){
+    try{
+      const el=document.documentElement;
+      const req=el.requestFullscreen||el.webkitRequestFullscreen;
+      if(req){ const r=req.call(el,{navigationUI:"hide"}); nativeFull=true; if(r&&r.catch) r.catch(function(){nativeFull=false;}); }
+    }catch(e){ nativeFull=false; }
+    if(v && v.kind!=="short"){
+      try{
+        if(screen.orientation && screen.orientation.lock){
+          const r=screen.orientation.lock("landscape");
+          if(r&&r.then) r.then(function(){oriLocked=true;}, function(){});
+        }
+      }catch(e){}
+    }
+  }else{
+    try{ if(oriLocked && screen.orientation && screen.orientation.unlock){ screen.orientation.unlock(); } }catch(e){}
+    oriLocked=false;
+    try{
+      if(nativeFull && document.fullscreenElement && document.exitFullscreen){ const r=document.exitFullscreen(); if(r&&r.catch) r.catch(function(){}); }
+    }catch(e){}
+    nativeFull=false;
+  }
+  if(was!==on){ setTimeout(function(){ fitCanvas(); redraw(); }, 140); setTimeout(function(){ fitCanvas(); redraw(); }, 500); }
+}
+document.addEventListener("fullscreenchange", function(){
+  if(!document.fullscreenElement && nativeFull && isFull()){ nativeFull=false; setFull(false); }
+});
+document.addEventListener("keydown", function(e){
+  if(e.key==="Escape" && isFull()){ setFull(false); }
+});
+
 function renderPane(){
   const v=V(curId); const el=$("#ppane");
   if(!v || !el) return;
@@ -1240,7 +1328,7 @@ function renderQueue(){
 /* ───────── 화면 전환 ───────── */
 function go(view){
   armGuard();
-  if(view!=="play") document.body.classList.remove("inplayer");
+  if(view!=="play"){ document.body.classList.remove("inplayer"); if(isFull()) setFull(false); }
   S.tab = (view==="play") ? "lib" : view;
   document.body.dataset.view=view;
   $$(".tab").forEach(t=>t.setAttribute("aria-selected", String(t.dataset.go===(view==="play"?"lib":view))));
@@ -1432,7 +1520,7 @@ function wireMy(){
 /* ───────── 이벤트 ───────── */
 let pending={};
 document.addEventListener("click", function(e){
-  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],[data-sort],button[id]");
+  const t=e.target.closest("[data-go],[data-cat],[data-open],[data-q],[data-jump],[data-bmdel],[data-step],[data-nudge],[data-rate],[data-fps],[data-set],[data-tool],[data-eff],[data-rev],[data-phase],[data-ndel],[data-qup],[data-qdel],[data-qdone],[data-my],[data-myrate],[data-ptab],[data-locdel],[data-sort],[data-del],button[id]");
   if(!t) return;
   const d=t.dataset, id=t.id, v=V(curId);
 
@@ -1447,6 +1535,24 @@ document.addEventListener("click", function(e){
     if(thumbURL[w.id]){ try{URL.revokeObjectURL(thumbURL[w.id])}catch(e){} delete thumbURL[w.id]; }
     S.vids=S.vids.filter(x=>x.id!==w.id); S.queue=S.queue.filter(x=>x!==w.id);
     save(); renderCats(); renderList(); showStorage(); toast("지웠어요.");
+    return;
+  }
+  if(d.del){
+    const w=V(d.del); if(!w) return;
+    if(pending.vdel!==d.del){
+      pending.vdel=d.del; t.textContent="❗"; t.title="한 번 더 누르면 삭제";
+      toast("한 번 더 누르면 삭제돼요.");
+      setTimeout(function(){ if(pending.vdel===d.del){ pending.vdel=null; renderList(); } }, 3000);
+      return;
+    }
+    pending.vdel=null;
+    if(curId===w.id){ unmount(); curId=null; renderPlayer(); }
+    if(isLocal(w)){
+      idbDel("vid:"+w.id); idbDel("thumb:"+w.id);
+      if(thumbURL[w.id]){ try{URL.revokeObjectURL(thumbURL[w.id])}catch(e){} delete thumbURL[w.id]; }
+    }
+    S.vids=S.vids.filter(x=>x.id!==w.id); S.queue=S.queue.filter(x=>x!==w.id);
+    save(); renderCats(); renderList(); renderQueue(); showStorage(); toast("삭제했어요.");
     return;
   }
   if(d.go){ go(d.go); return; }
@@ -1556,6 +1662,8 @@ document.addEventListener("click", function(e){
       v.notes.push({id:uid(), phase:notePhase, text:tx, at:new Date().toISOString(), t:now||null});
       save(); renderPane(); renderList(); toast(notePhase==="before"?"연습 전 코멘트 저장":"연습 후 코멘트 저장"); break;
     }
+    case "btnFull":  setFull(!isFull()); break;
+    case "btnFullX": setFull(false); break;
     case "btnDel": {
       if(!v) break;
       if(pending.del!==v.id){ pending.del=v.id; t.textContent="정말?"; setTimeout(()=>{ if(pending.del===v.id){ pending.del=null; t.textContent="🗑"; } },3000); break; }
@@ -1672,6 +1780,7 @@ function closeExit(){ const d=$("#exitAsk"); if(d) d.remove(); }
 function stayHere(){ closeExit(); unarmExit(); }
 window.addEventListener("popstate", function(){
   guardOn=false;
+  if(isFull()){ navGuard(); setFull(false); return; }   /* 전슴화면에서는 원래 화면으로만 돌아온다 */
   const view=document.body.dataset.view;
   if(view==="play"){ navGuard(); go(backTo||"lib"); return; }  /* 앱 안의 ← 와 같게 */
   if(view!=="lib"){ navGuard(); go("lib"); return; }           /* 오늘 연습·백업 → 보관함 */
@@ -1780,7 +1889,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0433";
+const APP_VERSION = "2026-12-11-0447";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

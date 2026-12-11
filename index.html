@@ -102,8 +102,13 @@ header.top{
 .installnote b{color:var(--ink)}
 
 /* ── 앱 그리드 ── */
+/* 그리드 칸은 기본값(min-width:auto)이면 안쪽에서 줄 바꿈이 안 되는 글
+   — 이를테면 유튜브에서 받아 온 긴 제목 — 만큼 넓어진다. 그래서 화면이
+   옆으로 늘어나 좌우로 끌어야 보였다. 칸이 줄어들 수 있게 열어 둔다. */
+.app > section{min-width:0}
+html{overflow-x:clip}
 .app{
-  display:grid; grid-template-columns:1fr; gap:16px;
+  display:grid; grid-template-columns:1fr; gap:16px; min-width:0;
   padding:16px max(14px,env(safe-area-inset-left)) calc(40px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-right));
   max-width:1480px; margin:0 auto;
 }
@@ -932,7 +937,8 @@ function matches(v,q){
 }
 function renderList(){
   const q=$("#inSearch").value.trim();
-  let list=S.vids.slice().sort((a,b)=> (b.lastAt||b.addedAt||"").localeCompare(a.lastAt||a.addedAt||""));
+  /* 최근에 담은 영상이 맨 위 */
+  let list=S.vids.slice().sort((a,b)=> (b.addedAt||"").localeCompare(a.addedAt||""));
   if(filtCat==="__hit") list=list.filter(v=>v.effect===3);
   else if(filtCat==="__due") list=list.filter(isDue);
   else if(filtCat!=="__all") list=list.filter(v=>v.cat===filtCat);
@@ -1741,7 +1747,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-10-0620";
+const APP_VERSION = "2026-12-11-0133";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

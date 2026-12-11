@@ -947,14 +947,14 @@ function matches(v,q){
 }
 /* 정렬 — 고른 것은 기억해 둔다 */
 const SORTS=[
-  {k:"added", t:"담은 순",  f:(a,b)=> (b.addedAt||"").localeCompare(a.addedAt||"")},
-  {k:"seen",  t:"본 순",    f:(a,b)=> (b.lastAt||b.addedAt||"").localeCompare(a.lastAt||a.addedAt||"")},
-  {k:"stale", t:"오래 안 본 순", f:(a,b)=> (a.lastAt||a.addedAt||"").localeCompare(b.lastAt||b.addedAt||"")},
+  {k:"added", t:"등록순",   f:(a,b)=> (b.addedAt||"").localeCompare(a.addedAt||"")},
+  {k:"seen",  t:"최근시청", f:(a,b)=> (b.lastAt||b.addedAt||"").localeCompare(a.lastAt||a.addedAt||"")},
   {k:"title", t:"가나다",   f:(a,b)=> (a.title||"").localeCompare(b.title||"", "ko")}
 ];
 function sorter(k){ const o=SORTS.filter(x=>x.k===k)[0] || SORTS[0]; return o.f; }
 function renderSort(){
   const el=$("#sortRow"); if(!el) return;
+  if(!SORTS.some(o=>o.k===S.sort)) S.sort="added";   /* 없어진 정렬이 저장돼 있던 경우 */
   el.innerHTML='<span class="lb">정렬</span>'
     + SORTS.map(o=>'<button data-sort="'+o.k+'" aria-pressed="'+(S.sort===o.k)+'">'+esc(o.t)+'</button>').join("");
 }
@@ -1770,7 +1770,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-11-0217";
+const APP_VERSION = "2026-12-11-0407";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */

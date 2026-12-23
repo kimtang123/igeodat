@@ -83,23 +83,18 @@ Firebase 프로젝트는 **`igeodot`** (저장소 이름 `igeodat` 과 철자가
 
 ## 테스트
 
-Playwright + 헤드리스 크로미움. 스크래치패드(`/tmp/.../scratchpad`)에 스위트가 있는데
-**세션이 끝나면 사라진다.** 살릴 생각이면 저장소에 넣어야 한다.
+`tests/` 에 들어 있다. Playwright + 헤드리스 크로미움, 둘 다 환경에 미리 깔려 있다.
 
 ```bash
-python3 ghserver.py 8099 /home/user/igeodat   # 자주 죽으니 그때그때 다시 띄운다
-node <스위트>.js | grep -q 'ERRS \[\]'          # 통과 판정
+cd tests && ./run.sh        # 15종
+./run.sh live               # + live1 (진짜 Firebase — 프로젝트에 자료가 남는다)
 ```
 
-스위트: `catch3`(담기 모달) `catch1`(붙여넣기) `src1`(보기 줄) `del1`(삭제) `full1`(전체화면)
-`loc3`(폰 영상) `back1` `backkey4`(백키) `sort1` `wide1` `order1` `cam1` `hold1`(프레임 길게)
-`thumb2` `sync1`(가짜 Firestore 로 기기 3대 흉내) `live1`(진짜 서버 왕복).
+자세한 건 `tests/README.md`. 요령 세 가지만: 유튜브는 프록시에 막히니 `page.route` 로
+가짜 플레이어를 세운다, 동기화 테스트의 `fbLoad` 는 **페이지가 뜬 뒤에** 덮어써야 한다,
+목록 선택자는 `.vcard[data-open]` 이어야 온보딩 예시 카드가 안 섞인다.
 
-`sync1`/`live1` 의 요령: 앱의 `fbLoad` 는 전역 함수라 **페이지 로드 뒤** `page.evaluate` 로
-덮어써야 한다(`addInitScript` 는 앱 스크립트가 나중에 덮어버려 안 먹는다). 기기 교체는
-`igeodat.v1`·`igeodat.sync` 만 지우고 새로고침하면 된다 — Firebase 인증은 IndexedDB 에
-남으므로 같은 uid 로 이어진다. 목록 선택자는 `.vcard[data-open]` 을 써야 온보딩 예시 카드가
-안 섞인다.
+`vendor/firebase.js` 를 다시 묶으려면 `tools/firebase-bundle/` 에서 `npm install && npm run build`.
 
 ## 이 환경의 제약
 

@@ -467,6 +467,10 @@ body.modalon{overflow:hidden}
       <div class="sec-h"><h2>홈 화면에 앱으로 추가</h2><span class="hint">주소창 없이 앱처럼</span></div>
       <div id="installBody" style="display:flex; flex-direction:column; gap:10px"></div>
     </div>
+    <div class="card pad" style="margin-bottom:14px">
+      <div class="sec-h"><h2>다른 기기와 함께 보기</h2><span class="hint">글만 — 영상 파일은 안 올라감</span></div>
+      <div id="syncBody" style="display:flex; flex-direction:column; gap:10px"></div>
+    </div>
     <div class="card pad">
       <div class="sec-h"><h2>백업 · 다른 기기로 옮기기</h2><span class="hint">데이터는 이 브라우저에만 저장됩니다</span></div>
       <p style="font-size:13.5px; color:var(--muted); margin:0 0 10px">아래 글상자를 복사해서 메모앱이나 카톡 나에게 보내기로 보관하세요. 다른 기기에서는 그 내용을 붙여넣고 <b>불러오기</b>를 누르면 그대로 옮겨집니다.</p>
@@ -524,6 +528,9 @@ function load(){
   if(typeof s.tab!=="string") s.tab="lib";
   if(typeof s.sort!=="string") s.sort="added";   /* 값이 이상하면 sorter() 가 담은 순으로 돌린다 */
   if(typeof s.srcf!=="string") s.srcf="all";    /* 보기: 전체 / 유튜브 / 내 영상 */
+  if(!s.tomb || typeof s.tomb!=="object") s.tomb={};   /* 지운 영상 표시 — 다른 기기에서 되살아나지 않게 */
+  const old=new Date(Date.now()-90*86400000).toISOString();
+  Object.keys(s.tomb).forEach(k=>{ if(!s.tomb[k] || s.tomb[k]<old) delete s.tomb[k]; });
   s.vids.forEach(v=>{
     v.bookmarks=Array.isArray(v.bookmarks)?v.bookmarks:[];
     v.notes=Array.isArray(v.notes)?v.notes:[];
@@ -531,10 +538,15 @@ function load(){
     if(typeof v.fps!=="number") v.fps=30;
     if(!v.src) v.src = "yt";
     if(typeof v.effect!=="number") v.effect=0;
+    if(typeof v.updatedAt!=="string") v.updatedAt = v.lastAt || v.addedAt || "";
   });
   return s;
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("저장 공간이 꽉 찼어요. 백업 탭에서 정리해 주세요."); } }
+function save(){
+  stampChanges();
+  try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("저장 공간이 꽉 찼어요. 백업 탭에서 정리해 주세요."); }
+  syncSoon();
+}
 
 /* ───────── 유틸 ───────── */
 const $  = (s,r=document)=>r.querySelector(s);
@@ -1386,7 +1398,7 @@ function go(view){
   $(".pane-practice").hidden = view!=="practice";
   $(".pane-backup").hidden = view!=="backup";
   if(view==="practice") renderQueue();
-  if(view==="backup"){ $("#ioBox").value=JSON.stringify(S,null,1); showVersions(); showStorage(); }
+  if(view==="backup"){ $("#ioBox").value=JSON.stringify(S,null,1); showVersions(); showStorage(); renderSync(); }
   save();
   window.scrollTo(0,0);
 }
@@ -1589,6 +1601,7 @@ document.addEventListener("click", function(e){
     if(curId===w.id){ unmount(); curId=null; renderPlayer(); }
     idbDel("vid:"+w.id); idbDel("thumb:"+w.id);
     if(thumbURL[w.id]){ try{URL.revokeObjectURL(thumbURL[w.id])}catch(e){} delete thumbURL[w.id]; }
+    tombstone(w.id);
     S.vids=S.vids.filter(x=>x.id!==w.id); S.queue=S.queue.filter(x=>x!==w.id);
     save(); renderCats(); renderList(); showStorage(); toast("지웠어요.");
     return;
@@ -1607,6 +1620,7 @@ document.addEventListener("click", function(e){
       idbDel("vid:"+w.id); idbDel("thumb:"+w.id);
       if(thumbURL[w.id]){ try{URL.revokeObjectURL(thumbURL[w.id])}catch(e){} delete thumbURL[w.id]; }
     }
+    tombstone(w.id);
     S.vids=S.vids.filter(x=>x.id!==w.id); S.queue=S.queue.filter(x=>x!==w.id);
     save(); renderCats(); renderList(); renderQueue(); showStorage(); toast("삭제했어요.");
     return;
@@ -1670,6 +1684,10 @@ document.addEventListener("click", function(e){
   if(d.myrate!==undefined){ const vd=myVid(); if(vd) vd.playbackRate=+d.myrate; $$("[data-myrate]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.myrate===d.myrate))); return; }
 
   switch(id){
+    case "btnSyncOn":     syncTurnOn(); break;
+    case "btnSyncOff":    syncTurnOff(); break;
+    case "btnSyncNow":    syncNow(false); break;
+    case "btnSyncGoogle": syncGoogle(); break;
     case "btnCatch":  setCatch(true); break;
     case "btnCatchX": setCatch(false); break;
     case "btnAdd": addVideo(); break;
@@ -1726,6 +1744,7 @@ document.addEventListener("click", function(e){
       if(!v) break;
       if(pending.del!==v.id){ pending.del=v.id; t.textContent="정말?"; setTimeout(()=>{ if(pending.del===v.id){ pending.del=null; t.textContent="🗑"; } },3000); break; }
       if(isLocal(v)){ idbDel("vid:"+v.id); idbDel("thumb:"+v.id); if(thumbURL[v.id]){ try{URL.revokeObjectURL(thumbURL[v.id])}catch(e){} delete thumbURL[v.id]; } }
+      tombstone(v.id);
       S.vids=S.vids.filter(x=>x.id!==v.id); S.queue=S.queue.filter(x=>x!==v.id);
       pending.del=null; curId=null; unmount(); save(); renderCats(); renderList(); renderPlayer(); go("lib"); toast("삭제했어요."); break;
     }
@@ -1766,6 +1785,7 @@ document.addEventListener("click", function(e){
     case "btnReset":
       if(pending.r!==1){ pending.r=1; t.textContent="정말 전부 지울까요?"; setTimeout(()=>{ if(pending.r===1){pending.r=0; t.textContent="전체 초기화";} },3500); break; }
       try{ localStorage.removeItem(KEY); }catch(e){}
+      SY.on=false; SY.shadow={}; SY.lastPull=""; SY.metaSig=""; SY.who=""; saveSync();
       S=load(); curId=null; pending.r=0;
       renderCats(); renderList(); renderPlayer(); renderQueue(); $("#ioBox").value="";
       toast("초기화했어요."); break;
@@ -1948,7 +1968,7 @@ if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
    화면이 다시 보일 때마다 서버의 version.txt 한 줄을 읽어
    이 파일에 박힌 APP_VERSION 과 비교한다. 서버가 주는 ETag 같은
    헤더에는 기대지 않는다. CDN 을 거치면 같은 파일에도 달라질 수 있다. */
-const APP_VERSION = "2026-12-23-0011";
+const APP_VERSION = "2026-12-23-0537";
 let updateSeen=false, checking=false, pendingVer=null;
 /* 적용을 눌렀는데도 버전이 그대로면(배포가 덜 끝났거나 어긋났으면)
    같은 버전으로 다시 조르지 않는다. 계속 뜨는 바가 제일 성가시다. */
@@ -2063,10 +2083,284 @@ window.addEventListener("hashchange", fromHash);
 /* 적용 뒤 주소에 남은 ?u= 는 치운다 */
 if(location.search){ try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} }
 
+
+/* ───────── 다른 기기와 함께 보기 (Firebase) ─────────
+   영상 하나가 문서 하나다(users/{uid}/videos/{id}). 글만 올라간다 —
+   제목·핵심 한 줄·카테고리·북마크·코멘트·선·효과. 폰에 담아 둔 영상 파일은
+   기기 밖으로 나가지 않으므로 올리지도 받지도 않는다. */
+const FB = {
+  apiKey: "AIzaSyAEH6ClbseiiOGRTwlhIR71GKC6sKs6bG0",
+  authDomain: "igeodot.firebaseapp.com",
+  projectId: "igeodot",
+  storageBucket: "igeodot.firebasestorage.app",
+  messagingSenderId: "745734749665",
+  appId: "1:745734749665:web:1adb5c0f37c54096bea6a0"
+};
+const SKEY = "igeodat.sync";
+
+function loadSync(){
+  let s=null;
+  try{ s=JSON.parse(localStorage.getItem(SKEY)||"null"); }catch(e){}
+  if(!s || typeof s!=="object") s={};
+  if(typeof s.on!=="boolean") s.on=false;
+  if(typeof s.uid!=="string") s.uid="";
+  if(typeof s.lastPull!=="string") s.lastPull="";
+  if(!s.shadow || typeof s.shadow!=="object") s.shadow={};
+  if(typeof s.metaSig!=="string") s.metaSig="";
+  if(typeof s.who!=="string") s.who="";
+  if(typeof s.at!=="string") s.at="";
+  return s;
+}
+function saveSync(){ try{ localStorage.setItem(SKEY, JSON.stringify(SY)); }catch(e){} }
+
+/* 바뀐 것만 올리려고 쓰는 지문. updatedAt 은 빼고 잰다 —
+   넣으면 도장을 찍는 행위 자체가 또 변경으로 보여 끝이 없다. */
+function hash32(str){
+  let h=0x811c9dc5;
+  for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; }
+  return h.toString(36);
+}
+function vsig(v){
+  const c={}; Object.keys(v).sort().forEach(k=>{ if(k!=="updatedAt") c[k]=v[k]; });
+  return hash32(JSON.stringify(c));
+}
+function metaSig(){
+  return hash32(JSON.stringify({c:S.cats, q:S.queue, s:(S.sessions||[]).map(x=>x.id).sort()}));
+}
+function stampChanges(){
+  if(!SY || !SY.on) return;
+  const now=new Date().toISOString();
+  for(let i=0;i<S.vids.length;i++){
+    const v=S.vids[i];
+    if(isLocal(v)) continue;
+    if(SY.shadow[v.id] !== vsig(v)) v.updatedAt = now;
+  }
+}
+/* 지운 것도 알려야 다른 기기에서 되살아나지 않는다 */
+function tombstone(id){
+  if(!SY || !SY.on) return;
+  if(!S.tomb) S.tomb={};
+  S.tomb[id]=new Date().toISOString();
+  delete SY.shadow[id]; saveSync();
+}
+
+var SY = loadSync();
+let fb=null, fbBusy=false, syncT=null;
+
+async function fbLoad(){
+  if(fb) return fb;
+  const m = await import("./vendor/firebase.js");
+  const app = m.initializeApp(FB);
+  fb = { m:m, app:app, auth:m.getAuth(app), db:m.getFirestore(app) };
+  return fb;
+}
+function syncSoon(){
+  if(!SY || !SY.on) return;
+  clearTimeout(syncT); syncT=setTimeout(function(){ syncNow(true); }, 4000);
+}
+function syncErr(e){
+  const c=(e && e.code) || "";
+  if(c.indexOf("popup-blocked")>=0)      return "팝업이 막혔어요. 주소창 옆 차단 표시를 눌러 허용해 주세요.";
+  if(c.indexOf("popup-closed")>=0)       return "로그인 창을 닫으셨어요.";
+  if(c.indexOf("cancelled-popup")>=0)    return "로그인을 취소했어요.";
+  if(c.indexOf("unauthorized-domain")>=0)return "이 주소가 Firebase 승인된 도메인에 없어요.";
+  if(c.indexOf("network")>=0)            return "연결이 안 돼요. 신호를 확인해 주세요.";
+  if(c.indexOf("permission-denied")>=0 || /permission/i.test(String(e&&e.message)))
+    return "서버 보안 규칙이 아직 막고 있어요.";
+  return "동기화에 실패했어요"+(c?" ("+c+")":"")+".";
+}
+function hhmm(iso){
+  const d=new Date(iso); if(isNaN(d)) return "";
+  const z=n=>String(n).padStart(2,"0");
+  return z(d.getHours())+":"+z(d.getMinutes());
+}
+
+function normalizeIn(r,id){
+  const v=Object.assign({}, r); v.id=id; delete v.deleted;
+  v.bookmarks=Array.isArray(v.bookmarks)?v.bookmarks:[];
+  v.notes=Array.isArray(v.notes)?v.notes:[];
+  v.lines=Array.isArray(v.lines)?v.lines:[];
+  if(typeof v.fps!=="number") v.fps=30;
+  if(!v.src) v.src="yt";
+  if(typeof v.effect!=="number") v.effect=0;
+  if(v.loopA===undefined) v.loopA=null;
+  if(v.loopB===undefined) v.loopB=null;
+  if(v.review===undefined) v.review=null;
+  return v;
+}
+function clean(o){
+  const r={}; Object.keys(o).forEach(k=>{ if(o[k]!==undefined) r[k]=o[k]; }); return r;
+}
+
+async function pushUp(f, uid){
+  const m=f.m, out=[];
+  for(let i=0;i<S.vids.length;i++){
+    const v=S.vids[i];
+    if(isLocal(v)) continue;                     /* 폰 영상은 올리지 않는다 */
+    const sig=vsig(v);
+    if(SY.shadow[v.id]===sig) continue;
+    const data=clean(Object.assign({}, v));
+    data.updatedAt = v.updatedAt || v.lastAt || v.addedAt || new Date().toISOString();
+    out.push({id:v.id, sig:sig, data:data});
+  }
+  const tombs=Object.keys(S.tomb||{}).filter(id=>SY.shadow[id]!=="DEL");
+  const msig=metaSig(), metaChanged=(msig!==SY.metaSig);
+  if(!out.length && !tombs.length && !metaChanged) return;
+
+  let b=m.writeBatch(f.db), n=0;
+  async function flush(){ if(n){ await b.commit(); b=m.writeBatch(f.db); n=0; } }
+  for(let i=0;i<out.length;i++){
+    b.set(m.doc(f.db,"users",uid,"videos",out[i].id), out[i].data); n++;
+    if(n>=300) await flush();
+  }
+  for(let i=0;i<tombs.length;i++){
+    b.set(m.doc(f.db,"users",uid,"videos",tombs[i]), {deleted:true, updatedAt:S.tomb[tombs[i]]}); n++;
+    if(n>=300) await flush();
+  }
+  if(metaChanged){
+    b.set(m.doc(f.db,"users",uid), {
+      cats:S.cats, queue:S.queue, sessions:S.sessions||[], updatedAt:new Date().toISOString()
+    }); n++;
+  }
+  await flush();
+  out.forEach(o=>{ SY.shadow[o.id]=o.sig; });
+  tombs.forEach(id=>{ SY.shadow[id]="DEL"; });
+  if(metaChanged) SY.metaSig=msig;
+  saveSync();
+}
+
+async function pullDown(f, uid){
+  const m=f.m;
+  let maxAt=SY.lastPull||"", changed=false;
+  const snap=await m.getDocs(m.query(
+    m.collection(f.db,"users",uid,"videos"),
+    m.where("updatedAt",">", SY.lastPull||"")
+  ));
+  snap.forEach(function(d){
+    const r=d.data(), id=d.id;
+    if(!r || typeof r.updatedAt!=="string") return;
+    if(r.updatedAt>maxAt) maxAt=r.updatedAt;
+    const local=S.vids.filter(x=>x.id===id)[0];
+    if(r.deleted){
+      if(local && (local.updatedAt||"") <= r.updatedAt){
+        S.vids=S.vids.filter(x=>x.id!==id);
+        S.queue=S.queue.filter(x=>x!==id);
+        if(curId===id){ curId=null; }
+        if(!S.tomb) S.tomb={};
+        S.tomb[id]=r.updatedAt; SY.shadow[id]="DEL"; changed=true;
+      }
+      return;
+    }
+    if(S.tomb && S.tomb[id] && S.tomb[id] >= r.updatedAt) return;   /* 우리가 더 나중에 지웠다 */
+    if(!local){
+      const nv=normalizeIn(r,id); S.vids.push(nv); SY.shadow[id]=vsig(nv); changed=true; return;
+    }
+    if((r.updatedAt||"") > (local.updatedAt||"")){
+      const nv=normalizeIn(r,id); S.vids[S.vids.indexOf(local)]=nv; SY.shadow[id]=vsig(nv); changed=true;
+    }
+  });
+
+  const md=await m.getDoc(m.doc(f.db,"users",uid));
+  if(md.exists()){
+    const r=md.data()||{};
+    if(Array.isArray(r.cats)) r.cats.forEach(c=>{ if(typeof c==="string" && S.cats.indexOf(c)<0){ S.cats.push(c); changed=true; } });
+    if(Array.isArray(r.sessions)){
+      const have={}; (S.sessions||[]).forEach(x=>{ if(x&&x.id) have[x.id]=1; });
+      r.sessions.forEach(x=>{ if(x&&x.id&&!have[x.id]){ S.sessions.push(x); changed=true; } });
+    }
+    if(Array.isArray(r.queue) && (r.updatedAt||"") > (SY.at||"")){
+      const ok=r.queue.filter(id=>!!V(id));
+      if(JSON.stringify(ok)!==JSON.stringify(S.queue)){ S.queue=ok; changed=true; }
+    }
+  }
+  SY.lastPull=maxAt; saveSync();
+  if(changed) save();
+  return changed;
+}
+
+async function syncNow(quiet){
+  if(!SY.on || fbBusy) return;
+  if(navigator.onLine===false){ if(!quiet) toast("오프라인이에요. 연결되면 올라갑니다."); return; }
+  fbBusy=true; renderSync();
+  try{
+    const f=await fbLoad();
+    let u=f.auth.currentUser;
+    if(!u) u=(await f.m.signInAnonymously(f.auth)).user;
+    SY.uid=u.uid; if(!SY.who) SY.who = u.email || "익명";
+    await pushUp(f, u.uid);
+    await pullDown(f, u.uid);
+    SY.at=new Date().toISOString(); saveSync();
+    if(!quiet) toast("동기화했어요.");
+  }catch(e){
+    console.warn("sync", e);
+    if(!quiet) toast(syncErr(e));
+  }
+  fbBusy=false;
+  renderSync(); renderCats(); renderList(); renderQueue();
+}
+
+async function syncTurnOn(){
+  SY.on=true; SY.shadow={}; SY.metaSig=""; SY.lastPull=""; SY.who=""; saveSync();
+  renderSync();
+  await syncNow(false);
+}
+async function syncTurnOff(){
+  SY.on=false; SY.who=""; saveSync();
+  try{ const f=await fbLoad(); await f.m.signOut(f.auth); }catch(e){}
+  renderSync(); toast("껐어요. 담아 둔 것은 이 기기에 그대로 있습니다.");
+}
+async function syncGoogle(){
+  try{
+    const f=await fbLoad();
+    const prov=new f.m.GoogleAuthProvider();
+    let u=f.auth.currentUser;
+    if(!u) u=(await f.m.signInAnonymously(f.auth)).user;
+    try{
+      const res=await f.m.linkWithPopup(u, prov);
+      SY.who=(res.user && res.user.email) || "구글 계정";
+    }catch(e){
+      const c=(e&&e.code)||"";
+      if(c.indexOf("already-in-use")>=0 || c.indexOf("already-linked")>=0){
+        /* 다른 기기에서 먼저 연결한 계정이다 — 그 계정으로 들어가고 처음부터 맞춘다 */
+        const res=await f.m.signInWithPopup(f.auth, prov);
+        SY.who=(res.user && res.user.email) || "구글 계정";
+        SY.uid=res.user.uid; SY.shadow={}; SY.lastPull=""; SY.metaSig="";
+      } else throw e;
+    }
+    saveSync();
+    await syncNow(false);
+  }catch(e){ console.warn(e); toast(syncErr(e)); }
+}
+
+function renderSync(){
+  const el=$("#syncBody"); if(!el) return;
+  if(!SY.on){
+    el.innerHTML='<p class="installnote">지금은 <b>이 기기에만</b> 저장됩니다. 켜면 담아 둔 글(제목·핵심 한 줄·카테고리·북마크·코멘트)이 내 계정에 올라가고, 폰과 PC에서 같은 목록을 보게 됩니다. <b>폰에 담아 둔 영상 파일은 올라가지 않습니다</b> — 기기에 그대로 남습니다.</p>'
+      + '<div class="ctrl-row"><button class="btn primary" id="btnSyncOn">동기화 켜기</button></div>';
+    return;
+  }
+  const anon = (SY.who==="익명" || !SY.who);
+  const head = fbBusy ? "동기화 중…"
+    : (anon ? "이 기기에만 연결됨 (익명)" : esc(SY.who)+" 로 연결됨")
+      + (SY.at ? " · 마지막 "+esc(dayLabel(SY.at))+" "+esc(hhmm(SY.at)) : "");
+  el.innerHTML='<p class="installnote">'+head+'</p>'
+    + (anon ? '<p class="installnote">폰과 PC에서 <b>같은 목록</b>을 보려면 구글 계정을 연결하세요. 지금까지 담은 것은 그대로 따라갑니다. 연결하지 않으면 이 기기만의 백업으로 남습니다.</p>' : '')
+    + '<div class="ctrl-row">'
+    + (anon ? '<button class="btn primary" id="btnSyncGoogle">구글 계정 연결</button>' : '')
+    + '<button class="btn" id="btnSyncNow">지금 동기화</button>'
+    + '<button class="btn ghost sm" id="btnSyncOff">끄기</button>'
+    + '</div>';
+}
+
 /* ───────── 시작 ───────── */
 renderCats(); renderSort(); renderList(); renderPlayer(); renderQueue();
 if(!fromHash()) go(S.tab==="play"?"lib":S.tab);
 netState(); showInstall(); checkUpdate();
+if(SY.on){
+  setTimeout(function(){ syncNow(true); }, 1500);
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) syncNow(true); });
+  window.addEventListener("online", function(){ syncNow(true); });
+}
 </script>
 </body>
 </html>
